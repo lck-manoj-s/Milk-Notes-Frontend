@@ -1,5 +1,5 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
-import { homePathFor, useAuth } from './auth-context.js';
+import { homePathFor, useAuth } from '../shared/auth-context.js';
 
 export function RequireAuth({ roles }) {
   const { session } = useAuth();

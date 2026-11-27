@@ -68,6 +68,9 @@ export const api = {
     if (search) params.set('search', search);
     return request('GET', `/api/milkman/members/summary?type=${type}&${params}`, undefined, token);
   },
+  membersSummaryTotals: (type, search, token) =>
+    request('GET', `/api/milkman/members/summary/totals?type=${type}&search=${encodeURIComponent(search ?? '')}`,
+      undefined, token),
   createMember: (type, body, token) => post(moneyPath(type), body, token),
   updateMember: (type, id, body, token) => request('PUT', `${moneyPath(type)}/${id}`, body, token),
   regenerateMemberSetupCode: (type, memberId, token) => post(`${moneyPath(type)}/${memberId}/setup-code`, {}, token),
@@ -91,8 +94,10 @@ export const api = {
   saveBatchEntries: (kind, body, token) => post(`/api/milkman/${kind}/batch`, body, token),
   dashboard: (token) => request('GET', '/api/milkman/dashboard', undefined, token),
   memberDashboard: (token) => request('GET', '/api/member/dashboard', undefined, token),
-  listMilkmen: ({ page = 0, size = 15 } = {}, token) =>
-    request('GET', `/api/admin/milkmen?page=${page}&size=${size}`, undefined, token),
+  listMilkmen: ({ page = 0, size = 15, activeFilter = 'ACTIVE' } = {}, token) =>
+    request('GET', `/api/admin/milkmen?page=${page}&size=${size}&activeFilter=${activeFilter}`, undefined, token),
+  setMilkmanActive: (milkmanId, active, token) =>
+    request('PUT', `/api/admin/milkmen/${milkmanId}/active`, { active }, token),
   listAdmins: (token) => request('GET', '/api/admin/admins', undefined, token),
   memberEntrySummary: (kind, date, token) =>
     request('GET', `/api/milkman/${kind}/members/summary?date=${encodeURIComponent(date)}`, undefined, token),

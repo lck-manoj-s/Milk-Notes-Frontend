@@ -1,19 +1,19 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { AuthProvider } from './auth.jsx';
-import { ToastProvider } from './toast.jsx';
-import { AdminLayout, AdminPasswordResetPanel, CreateMilkmanPanel, RegenerateRoute } from './components/AdminScreen.jsx';
-import { ResetScreen } from './components/ResetScreen.jsx';
-import { SettingsScreen } from './components/SettingsScreen.jsx';
-import { HomeScreen, ModulePlaceholder } from './components/HomeScreen.jsx';
-import { LoginScreen, SetupScreen } from './components/AuthScreens.jsx';
-import { MembersRoute } from './components/MembersScreen.jsx';
-import { MembersSummaryScreen } from './components/MembersSummaryScreen.jsx';
-import { RatesScreen } from './components/RatesScreen.jsx';
-import { EntryRoute, RecordedEntriesRoute } from './components/EntryScreen.jsx';
-import { PaymentsScreen } from './components/PaymentsScreen.jsx';
-import { MemberStatementScreen, StatementScreen } from './components/StatementScreen.jsx';
-import { CorrectionFormScreen, CorrectionsScreen, MemberCorrectionsScreen } from './components/CorrectionsScreen.jsx';
-import { GuestOnly, RequireAuth, RootRedirect } from './routes.jsx';
+import { AuthProvider } from './shared/auth.jsx';
+import { ToastProvider } from './shared/toast.jsx';
+import { AdminLayout, AdminPasswordResetPanel, CreateMilkmanPanel, RegenerateRoute } from './features/admin/AdminScreen.jsx';
+import { ResetScreen } from './features/auth/ResetScreen.jsx';
+import { SettingsScreen } from './features/settings/SettingsScreen.jsx';
+import { HomeScreen, ModulePlaceholder } from './features/dashboard/HomeScreen.jsx';
+import { LoginScreen, SetupScreen } from './features/auth/AuthScreens.jsx';
+import { MembersRoute } from './features/members/MembersScreen.jsx';
+import { MembersSummaryScreen } from './features/members/MembersSummaryScreen.jsx';
+import { RatesScreen } from './features/rates/RatesScreen.jsx';
+import { EntryRoute, RecordedEntriesRoute } from './features/entries/EntryScreen.jsx';
+import { PaymentsScreen } from './features/payments/PaymentsScreen.jsx';
+import { MemberStatementScreen, StatementScreen } from './features/statements/StatementScreen.jsx';
+import { CorrectionFormScreen, CorrectionsScreen, MemberCorrectionsScreen } from './features/corrections/CorrectionsScreen.jsx';
+import { GuestOnly, RequireAuth, RootRedirect } from './app/routes.jsx';
 import './App.css';
 
 export default function App() {

@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 
-import { api } from '../api.js';
-import { useAuth } from '../auth-context.js';
-import { useToast } from '../toast-context.js';
-import { formatMoney, formatQuantity } from '../format.js';
-import { AppLayout, Card, PageHeader, SkeletonRows } from './ui.jsx';
-import { Pagination } from './Pagination.jsx';
+import { api } from '../../shared/api.js';
+import { useAuth } from '../../shared/auth-context.js';
+import { useToast } from '../../shared/toast-context.js';
+import { formatMoney, formatQuantity } from '../../shared/format.js';
+import { AppLayout, Card, PageHeader, SkeletonRows } from '../../shared/ui.jsx';
+import { Pagination } from '../../shared/Pagination.jsx';
 
 const COLUMNS = [
   { key: 'name', label: 'Name' },
@@ -45,7 +45,7 @@ function SortableHead({ column, label, sort, onSort }) {
   );
 }
 
-function MembersTable({ title, data, loading, sort, onSort, onPage, search, onSearch, cardClassName }) {
+function MembersTable({ title, data, totals, loading, sort, onSort, onPage, search, onSearch, cardClassName }) {
   const rows = data?.content ?? [];
   return (
     <Card title={title} className={cardClassName}>
@@ -80,6 +80,15 @@ function MembersTable({ title, data, loading, sort, onSort, onPage, search, onSe
                 <td>{formatMoney(Number(member.amountPayable))}</td>
               </tr>
             ))}
+            {!loading && rows.length > 0 && totals && (
+              <tr className={cardClassName == "members-card--success" ? "total-row-producer" : "total-row"}>
+                <td>Total</td>
+                <td>{formatQuantity(Number(totals.quantityLitres) * 1000)}</td>
+                <td>{formatMoney(Number(totals.totalAmount))}</td>
+                <td>{formatMoney(Number(totals.amountPaid))}</td>
+                <td>{formatMoney(Number(totals.amountPayable))}</td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
@@ -94,7 +103,9 @@ export function MembersSummaryScreen() {
   const { session, logout } = useAuth();
   const toast = useToast();
   const [producersData, setProducersData] = useState(null);
+  const [producersTotals, setProducersTotals] = useState(null);
   const [consumersData, setConsumersData] = useState(null);
+  const [consumersTotals, setConsumersTotals] = useState(null);
   const [producersState, setProducersState] = useState({ page: 0, column: 'name', order: 'asc', search: '' });
   const [consumersState, setConsumersState] = useState({ page: 0, column: 'name', order: 'asc', search: '' });
 
@@ -106,6 +117,9 @@ export function MembersSummaryScreen() {
     }, session.token)
       .then((data) => { if (active) setProducersData(data); })
       .catch((err) => { if (active) toast(err.message, 'error'); });
+    api.membersSummaryTotals('producers', producersState.search, session.token)
+      .then((data) => { if (active) setProducersTotals(data); })
+      .catch((err) => { if (active) toast(err.message, 'error'); });
     return () => { active = false; };
   }, [session.token, producersState, toast]);
 
@@ -116,6 +130,9 @@ export function MembersSummaryScreen() {
       order: consumersState.order, search: consumersState.search,
     }, session.token)
       .then((data) => { if (active) setConsumersData(data); })
+      .catch((err) => { if (active) toast(err.message, 'error'); });
+    api.membersSummaryTotals('consumers', consumersState.search, session.token)
+      .then((data) => { if (active) setConsumersTotals(data); })
       .catch((err) => { if (active) toast(err.message, 'error'); });
     return () => { active = false; };
   }, [session.token, consumersState, toast]);
@@ -136,13 +153,13 @@ export function MembersSummaryScreen() {
         <Kpi label="Total consumers" value={totalConsumers} tone="accent" />
       </KpiGroup>
 
-      <MembersTable title="Producers" cardClassName="members-card--success" data={producersData} loading={producersData === null}
+      <MembersTable title="Producers" cardClassName="members-card--success" data={producersData} totals={producersTotals} loading={producersData === null}
         sort={producersState} onSort={(next) => setProducersState(next)}
         onPage={(page) => setProducersState((s) => ({ ...s, page }))}
         search={producersState.search}
         onSearch={(keyword) => setProducersState((s) => ({ ...s, search: keyword, page: 0 }))} />
 
-      <MembersTable title="Consumers" cardClassName="members-card--accent" data={consumersData} loading={consumersData === null}
+      <MembersTable title="Consumers" cardClassName="members-card--accent" data={consumersData} totals={consumersTotals} loading={consumersData === null}
         sort={consumersState} onSort={(next) => setConsumersState(next)}
         onPage={(page) => setConsumersState((s) => ({ ...s, page }))}
         search={consumersState.search}

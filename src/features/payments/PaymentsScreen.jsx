@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { api } from '../api.js';
-import { useAuth } from '../auth-context.js';
-import { useToast } from '../toast-context.js';
-import { formatDateTime, formatMoney, todayIso } from '../format.js';
-import { PlusIcon } from './Icons.jsx';
-import { Pagination } from './Pagination.jsx';
-import { AppLayout, Badge, Button, Card, Drawer, Field, PageHeader } from './ui.jsx';
+import { api } from '../../shared/api.js';
+import { useAuth } from '../../shared/auth-context.js';
+import { useToast } from '../../shared/toast-context.js';
+import { formatDateTime, formatMoney, todayIso } from '../../shared/format.js';
+import { PlusIcon } from '../../shared/Icons.jsx';
+import { Pagination } from '../../shared/Pagination.jsx';
+import { AppLayout, Badge, Button, Card, Drawer, Field, PageHeader } from '../../shared/ui.jsx';
 
 const DIRECTIONS = {
   PAID_TO_PRODUCER: { label: 'Paid to producers', memberLabel: 'Producer', members: 'producers' },

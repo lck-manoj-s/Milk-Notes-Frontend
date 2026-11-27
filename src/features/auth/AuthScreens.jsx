@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { api } from '../api.js';
-import { homePathFor, safeDestination, useAuth } from '../auth-context.js';
-import { ArrowRightIcon, CheckIcon, ShieldIcon } from './Icons.jsx';
-import { Alert, Brand, Button, Field, PasswordField, PasswordRules } from './ui.jsx';
+import { api } from '../../shared/api.js';
+import { homePathFor, safeDestination, useAuth } from '../../shared/auth-context.js';
+import { ArrowRightIcon, CheckIcon, ShieldIcon } from '../../shared/Icons.jsx';
+import { Alert, Brand, Button, Field, PasswordField, PasswordRules } from '../../shared/ui.jsx';
 
 function serverFieldErrors(error) {
   return Object.fromEntries((error?.data?.errors ?? []).map((item) => [item.field, item.message]));

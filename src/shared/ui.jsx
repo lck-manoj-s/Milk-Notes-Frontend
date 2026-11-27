@@ -264,7 +264,9 @@ export function AppLayout({ session, onLogout, sidebar, backTo, backLabel, child
   const navigate = useNavigate();
   const location = useLocation();
   const crumbs = breadcrumbsFor(location.pathname);
-  const [navOpen, setNavOpen] = useState(true);
+  // Desktop keeps the sidebar open; on mobile it starts closed and opens via the menu button.
+  const [navOpen, setNavOpen] = useState(() =>
+    typeof window === 'undefined' || !window.matchMedia('(max-width: 960px)').matches);
   const [menuOpen, setMenuOpen] = useState(false);
   const initials = (session.displayName ?? 'User')
     .split(/\s+/)
@@ -323,10 +325,6 @@ export function AppLayout({ session, onLogout, sidebar, backTo, backLabel, child
       <div className="app-body">
         {navOpen && <div className="sidebar-backdrop" onClick={() => setNavOpen(false)} aria-hidden="true" />}
         <aside className={`sidebar ${navOpen ? 'sidebar--open' : ''}`}>
-          <button type="button" className="sidebar-close" aria-label="Close navigation"
-            onClick={() => setNavOpen(false)}>
-            <CloseIcon size={18} />
-          </button>
           {sidebar ?? <Navigation session={session} onNavigate={() => setNavOpen(false)} />}
         </aside>
         <main className="main-content">{children}</main>
@@ -362,17 +360,6 @@ export function ConfirmDialog({ open, title, description, confirmLabel = 'Confir
           <Button variant={tone} onClick={onConfirm} loading={busy}>{confirmLabel}</Button>
         </div>
       </div>
-    </div>
-  );
-}
-
-export function EmptyState({ title, description, icon: Icon, action }) {
-  return (
-    <div className="empty-state">
-      {Icon && <span className="empty-state-icon"><Icon size={24} /></span>}
-      <h4>{title}</h4>
-      {description && <p className="muted">{description}</p>}
-      {action}
     </div>
   );
 }

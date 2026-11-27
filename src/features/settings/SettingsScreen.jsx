@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api } from '../api.js';
-import { useAuth } from '../auth-context.js';
-import { useToast } from '../toast-context.js';
-import { LockIcon } from './Icons.jsx';
-import { Alert, AppLayout, Badge, Button, Card, PasswordField, PasswordRules } from './ui.jsx';
+import { api } from '../../shared/api.js';
+import { useAuth } from '../../shared/auth-context.js';
+import { useToast } from '../../shared/toast-context.js';
+import { LockIcon } from '../../shared/Icons.jsx';
+import { Alert, AppLayout, Badge, Button, Card, PasswordField, PasswordRules } from '../../shared/ui.jsx';
 
 export function SettingsScreen() {
   const { session, logout } = useAuth();

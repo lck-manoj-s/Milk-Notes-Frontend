@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Link, NavLink, Outlet, useParams, useSearchParams } from 'react-router-dom';
-import { api } from '../api.js';
-import { useAuth } from '../auth-context.js';
-import { useToast } from '../toast-context.js';
-import { Pagination } from './Pagination.jsx';
-import { KeyIcon, LockIcon, PlusIcon, RefreshIcon } from './Icons.jsx';
-import { Alert, AppLayout, Badge, Button, Card, CopyButton, Field, Modal } from './ui.jsx';
+import { Link, NavLink, Outlet, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { api } from '../../shared/api.js';
+import { useAuth } from '../../shared/auth-context.js';
+import { useToast } from '../../shared/toast-context.js';
+import { Pagination } from '../../shared/Pagination.jsx';
+import { KeyIcon, LockIcon, PlusIcon, RefreshIcon } from '../../shared/Icons.jsx';
+import { Alert, AppLayout, Badge, Button, Card, CopyButton, Field, Modal } from '../../shared/ui.jsx';
 
 function formatExpiry(value) {
   if (!value) return '—';
@@ -80,18 +80,26 @@ export function AdminLayout() {
 export function CreateMilkmanPanel() {
   const { session } = useAuth();
   const toast = useToast();
+  const navigate = useNavigate();
   const [form, setForm] = useState(emptyForm);
   const [milkmen, setMilkmen] = useState(null);
   const [pageData, setPageData] = useState(null);
   const [page, setPage] = useState(0);
+  const [activeFilter, setActiveFilter] = useState('ACTIVE');
   const [result, setResult] = useState(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [displayNameAuto, setDisplayNameAuto] = useState(true);
   const [busy, setBusy] = useState(false);
 
+  async function loadMilkmen() {
+    const data = await api.listMilkmen({ page, size: 15, activeFilter }, session.token);
+    setPageData(data);
+    setMilkmen(data?.content ?? []);
+  }
+
   useEffect(() => {
     let active = true;
-    api.listMilkmen({ page, size: 15 }, session.token)
+    api.listMilkmen({ page, size: 15, activeFilter }, session.token)
       .then((data) => {
         if (active) {
           setPageData(data);
@@ -100,10 +108,19 @@ export function CreateMilkmanPanel() {
       })
       .catch(() => { if (active) { setPageData(null); setMilkmen([]); } });
     return () => { active = false; };
-  }, [session.token, page, toast]);
+  }, [session.token, page, activeFilter, toast]);
 
   function update(field) {
     return (event) => setForm((previous) => ({ ...previous, [field]: event.target.value }));
+  }
+
+  async function setMilkmanActive(milkman) {
+    try {
+      await api.setMilkmanActive(milkman.id, !milkman.active, session.token);
+      await loadMilkmen();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
   }
 
   async function setMilkmanFeatureKey(milkmanId, featureKey) {
@@ -129,7 +146,7 @@ export function CreateMilkmanPanel() {
       setCreateOpen(false);
       setForm(emptyForm());
       setPage(0);
-      const updated = await api.listMilkmen({ page: 0, size: 15 }, session.token);
+      const updated = await api.listMilkmen({ page: 0, size: 15, activeFilter }, session.token);
       setPageData(updated);
       setMilkmen(updated?.content ?? []);
     } catch (err) {
@@ -152,7 +169,16 @@ export function CreateMilkmanPanel() {
         </Button>
       </div>
 
-      <Card title="All milkmen" description="Manage setup codes and password resets from the row actions.">
+      <div className="preset-row">
+        {['ALL', 'ACTIVE', 'INACTIVE'].map((filter) => (
+          <button key={filter} type="button" className={activeFilter === filter ? 'active' : ''}
+            onClick={() => { setActiveFilter(filter); setPage(0); }}>
+            {filter === 'ALL' ? 'All' : filter.charAt(0) + filter.slice(1).toLowerCase()}
+          </button>
+        ))}
+      </div>
+
+      <Card title="All milkmen" description="Manage status, setup codes and password resets from the row actions.">
         {milkmen === null ? (
           <p className="muted">Loading milkmen…</p>
         ) : milkmen.length === 0 ? (
@@ -163,7 +189,17 @@ export function CreateMilkmanPanel() {
         ) : (
           <div className="table-wrap">
             <table className="data-table">
-              <thead><tr><th>Code</th><th>Name</th><th>Phone</th><th>Login</th><th>Status</th><th>Feature key</th><th /></tr></thead>
+              <thead>
+                <tr>
+                  <th>Code</th>
+                  <th>Name</th>
+                  <th>Phone</th>
+                  <th>Login</th>
+                  <th>Status</th>
+                  <th>Feature key</th>
+                  <th>Action Buttons</th>
+                </tr>
+              </thead>
               <tbody>
                 {milkmen.map((milkman) => (
                   <tr key={milkman.id}>
@@ -179,8 +215,23 @@ export function CreateMilkmanPanel() {
                     </td>
                     <td>
                       <div className="button-row">
-                        <Link className="link-button" to={`/admin/setup-code/${milkman.id}`}>Regenerate</Link>
-                        <Link className="link-button" to={`/admin/password-reset?milkmanId=${milkman.id}`}>Reset password</Link>
+                        <Button size="table" variant={milkman.active ? 'secondary' : 'primary'}
+                          title={milkman.active ? 'Click to make inactive' : 'Click to make active'}
+                          onClick={() => setMilkmanActive(milkman)}>
+                          {milkman.active ? 'Make Inactive' : 'Make active'}
+                        </Button>
+                        {milkman.active && !milkman.passwordSet && (
+                          <Button size="table" variant="secondary"
+                            onClick={() => navigate(`/admin/setup-code/${milkman.id}`)}>
+                            Regenerate
+                          </Button>
+                        )}
+                        {milkman.active && milkman.passwordSet && (
+                          <Button size="table" variant="secondary"
+                            onClick={() => navigate(`/admin/password-reset?milkmanId=${milkman.id}`)}>
+                            Reset password
+                          </Button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -256,7 +307,7 @@ export function RegeneratePanel({ routeId }) {
 
   useEffect(() => {
     let active = true;
-    api.listMilkmen({ page: 0, size: 100 }, session.token)
+    api.listMilkmen({ page: 0, size: 100, activeFilter: 'ACTIVE' }, session.token)
       .then((data) => { if (active) setMilkmen(data?.content ?? []); })
       .catch(() => { if (active) setMilkmen([]); });
     return () => { active = false; };
@@ -339,7 +390,7 @@ export function AdminPasswordResetPanel() {
   useEffect(() => {
     let active = true;
     Promise.all([
-      api.listMilkmen({ page: 0, size: 1000 }, session.token),
+      api.listMilkmen({ page: 0, size: 1000, activeFilter: 'ACTIVE' }, session.token),
       api.listAdmins(session.token),
     ]).then(([milkmanData, adminData]) => {
       if (active) {

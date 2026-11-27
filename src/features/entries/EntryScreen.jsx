@@ -1,13 +1,13 @@
 import { Fragment, useEffect, useState } from 'react';
 import { NavLink, Navigate, useNavigate } from 'react-router-dom';
-import { api } from '../api.js';
-import { useAuth } from '../auth-context.js';
-import { useToast } from '../toast-context.js';
-import { formatDateTime, formatMoney, formatQuantity, todayIso } from '../format.js';
-import { ChevronDownIcon, ChevronRightIcon, FileTextIcon, RefreshIcon } from './Icons.jsx';
+import { api } from '../../shared/api.js';
+import { useAuth } from '../../shared/auth-context.js';
+import { useToast } from '../../shared/toast-context.js';
+import { formatDateTime, formatMoney, formatQuantity, todayIso } from '../../shared/format.js';
+import { ChevronDownIcon, ChevronRightIcon, FileTextIcon, RefreshIcon } from '../../shared/Icons.jsx';
 import { DeliveriesImportPanel } from './DeliveriesImportPanel.jsx';
 import { CollectionsImportPanel } from './CollectionsImportPanel.jsx';
-import { Alert, AppLayout, Badge, Button, Card, ConfirmDialog } from './ui.jsx';
+import { Alert, AppLayout, Badge, Button, Card, ConfirmDialog } from '../../shared/ui.jsx';
 
 const KINDS = {
   deliveries: { label: 'Deliveries', memberLabel: 'Consumer', members: 'consumers' },

@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api } from '../api.js';
-import { homePathFor, useAuth } from '../auth-context.js';
-import { ArrowRightIcon, ShieldIcon } from './Icons.jsx';
+import { api } from '../../shared/api.js';
+import { homePathFor, useAuth } from '../../shared/auth-context.js';
+import { ArrowRightIcon, ShieldIcon } from '../../shared/Icons.jsx';
 import { AuthShell } from './AuthScreens.jsx';
-import { Alert, Button, Field, PasswordField, PasswordRules } from './ui.jsx';
+import { Alert, Button, Field, PasswordField, PasswordRules } from '../../shared/ui.jsx';
 
 export function ResetScreen() {
   const { rememberedCode, authenticate } = useAuth();

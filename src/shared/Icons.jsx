@@ -181,13 +181,6 @@ export const EyeOffIcon = (props) => (
   </Icon>
 );
 
-export const SearchIcon = (props) => (
-  <Icon {...props}>
-    <circle cx="11" cy="11" r="7" />
-    <path d="m16 16 5 5" />
-  </Icon>
-);
-
 export const RefreshIcon = (props) => (
   <Icon {...props}>
     <path d="M20 11a8 8 0 1 0-.7 4.3" />

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { api } from '../api.js';
-import { useAuth } from '../auth-context.js';
-import { useToast } from '../toast-context.js';
-import { formatMoney, formatQuantity, todayIso } from '../format.js';
-import { Pagination } from './Pagination.jsx';
-import { AppLayout, Badge, Button, Card, Drawer, Field } from './ui.jsx';
+import { api } from '../../shared/api.js';
+import { useAuth } from '../../shared/auth-context.js';
+import { useToast } from '../../shared/toast-context.js';
+import { formatMoney, formatQuantity, todayIso } from '../../shared/format.js';
+import { Pagination } from '../../shared/Pagination.jsx';
+import { AppLayout, Badge, Button, Card, Drawer, Field } from '../../shared/ui.jsx';
 
 function StatusBadge({ status }) {
   const tone = status === 'ACCEPTED' ? 'success' : status === 'REJECTED' ? 'neutral' : 'accent';

@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api } from '../api.js';
-import { useAuth } from '../auth-context.js';
-import { useToast } from '../toast-context.js';
-import { statementLabels } from '../statementLabels.js';
-import { formatMoney, todayIso } from '../format.js';
-import { AppLayout, Badge, Button, Card, Field } from './ui.jsx';
+import { api } from '../../shared/api.js';
+import { useAuth } from '../../shared/auth-context.js';
+import { useToast } from '../../shared/toast-context.js';
+import { statementLabels } from './statementLabels.js';
+import { formatMoney, todayIso } from '../../shared/format.js';
+import { AppLayout, Badge, Button, Card, Field } from '../../shared/ui.jsx';
 
 function monthStart() {
   const today = new Date();

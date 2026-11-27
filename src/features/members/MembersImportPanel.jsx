@@ -1,11 +1,11 @@
 import { useState } from 'react';
 
-import { api } from '../api.js';
-import { useAuth } from '../auth-context.js';
-import { useToast } from '../toast-context.js';
+import { api } from '../../shared/api.js';
+import { useAuth } from '../../shared/auth-context.js';
+import { useToast } from '../../shared/toast-context.js';
 import { Link } from 'react-router-dom';
 
-import { Button, Card } from './ui.jsx';
+import { Button, Card } from '../../shared/ui.jsx';
 
 const SAMPLES = {
   producers: 'name,phone,isMilkman,loginName,displayName\nSharma Diary,9876543210,false,\nAmul Farm,,true,amul',

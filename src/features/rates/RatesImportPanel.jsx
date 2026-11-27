@@ -1,12 +1,12 @@
 import { useState } from 'react';
 
-import { api } from '../api.js';
-import { useAuth } from '../auth-context.js';
-import { useToast } from '../toast-context.js';
+import { api } from '../../shared/api.js';
+import { useAuth } from '../../shared/auth-context.js';
+import { useToast } from '../../shared/toast-context.js';
 
-import { Button, Card } from './ui.jsx';
+import { Button, Card } from '../../shared/ui.jsx';
 
-const SAMPLE = 'producerName,quantity,date,time,milkType\nSharma Dairy,5,20.11.2026,06:00 AM,COW\nAmul Farm,4.5,21.11.2026,05:30 PM,BUFFALO';
+const SAMPLE = 'type,milkType,ratePerLitre,effectiveFromDate,effectiveFromTime,effectiveToDate,effectiveToTime\nSALE,COW,45.50,01.11.2026,12:00 AM,,\nPURCHASE,BUFFALO,50.25,02.11.2026,12:00 PM,,';
 
 function parseCsvLine(line) {
   const values = [];
@@ -28,10 +28,11 @@ function parseCsvLine(line) {
 }
 
 function normalizeKey(key) {
-  const lowered = key.trim().toLowerCase().replace(/[ _-]+/g, '');
+  const lowered = key.trim().toLowerCase().replace(/[_-]+/g, '');
   const aliases = {
-    producername: 'producerName', name: 'producerName',
-    quantity: 'quantity', date: 'date', time: 'time', milktype: 'milkType',
+    type: 'type', milktype: 'milkType', rateperlitre: 'ratePerLitre',
+    effectivefromdate: 'effectiveFromDate', effectivefromtime: 'effectiveFromTime',
+    effectivetodate: 'effectiveToDate', effectivetotime: 'effectiveToTime',
   };
   return aliases[lowered] ?? lowered;
 }
@@ -60,7 +61,7 @@ function downloadFile(filename, text) {
   URL.revokeObjectURL(url);
 }
 
-export function CollectionsImportPanel({ onClose }) {
+export function RatesImportPanel({ onClose }) {
   const { session } = useAuth();
   const toast = useToast();
   const [fileName, setFileName] = useState(null);
@@ -81,13 +82,15 @@ export function CollectionsImportPanel({ onClose }) {
     setBusy(true);
     try {
       const payload = rows.map((row) => ({
-        producerName: row.producerName || null,
-        quantity: row.quantity ? String(Math.round(Number(row.quantity) * 1000)) : null,
-        date: row.date || null,
-        time: row.time || null,
+        type: row.type || null,
         milkType: row.milkType || null,
+        ratePerLitre: row.ratePerLitre ? Number(row.ratePerLitre) : null,
+        effectiveFromDate: row.effectiveFromDate || null,
+        effectiveFromTime: row.effectiveFromTime || null,
+        effectiveToDate: row.effectiveToDate || null,
+        effectiveToTime: row.effectiveToTime || null,
       }));
-      const response = await api.importCollections(payload, session.token);
+      const response = await api.importRates(payload, session.token);
       setResult(response);
       setRows(null);
       setFileName(null);
@@ -107,15 +110,15 @@ export function CollectionsImportPanel({ onClose }) {
   const skipped = result ? result.results.filter((row) => row.error) : [];
 
   return (
-    <Card title={rows?.length ? `Preview of your collection records` : 'Import collections'}
+    <Card title={rows?.length ? `Preview of your rate records` : 'Import rates'}
       description={rows?.length ? undefined : (
         <span>
-          Upload a CSV file to record collections from producers.
+          Upload a CSV file to create rates.
           {' '}
           <a className="link-button" href="#"
             onClick={(event) => {
               event.preventDefault();
-              downloadFile('sample-collections.csv', SAMPLE);
+              downloadFile('sample-rates.csv', SAMPLE);
             }}>
             Download the sample file
           </a>
@@ -137,15 +140,17 @@ export function CollectionsImportPanel({ onClose }) {
       {rows && rows.length > 0 && (
         <div className="table-wrap" style={{ marginTop: 20 }}>
           <table className="data-table">
-            <thead><tr><th>Producer</th><th>Quantity (L)</th><th>Date</th><th>Time</th><th>Milk type</th></tr></thead>
+            <thead><tr><th>Type</th><th>Milk type</th><th>Rate</th><th>From date</th><th>From time</th><th>To date</th><th>To time</th></tr></thead>
             <tbody>
               {rows.map((row, index) => (
                 <tr key={index}>
-                  <td>{row.producerName || <span className="warn">Required</span>}</td>
-                  <td>{row.quantity || '—'}</td>
-                  <td className="muted">{row.date || '—'}</td>
-                  <td className="muted">{row.time || '—'}</td>
+                  <td>{row.type || <span className="warn">Required</span>}</td>
                   <td>{row.milkType || '—'}</td>
+                  <td>{row.ratePerLitre || '—'}</td>
+                  <td className="muted">{row.effectiveFromDate || '—'}</td>
+                  <td className="muted">{row.effectiveFromTime || '—'}</td>
+                  <td className="muted">{row.effectiveToDate || '—'}</td>
+                  <td className="muted">{row.effectiveToTime || '—'}</td>
                 </tr>
               ))}
             </tbody>
@@ -160,25 +165,26 @@ export function CollectionsImportPanel({ onClose }) {
       </div>
       {result && (
         <>
-          <div className="kpi-group" style={{ marginTop: 16 }}>
-            <div className="kpi-grid">
-              <div className="kpi kpi--success"><span>Imported</span><strong>{result.imported}</strong></div>
-              <div className={`kpi ${skipped.length > 0 ? 'kpi--warn' : ''}`}>
-                <span>Skipped</span>
-                <strong>{skipped.length}</strong>
-                {skipped.length > 0 && (
-                  <small className="warn">
-                    {skipped.map((row) => `Row ${row.rowIndex + 1}: ${row.error}`).join('; ')}
-                  </small>
-                )}
-              </div>
+        <div className="kpi-group" style={{ marginTop: 16 }}>
+          <div className="kpi-grid">
+            <div className="kpi kpi--success"><span>Imported</span><strong>{result.imported}</strong></div>
+            <div className={`kpi ${skipped.length > 0 ? 'kpi--warn' : ''}`}>
+              <span>Skipped</span>
+              <strong>{skipped.length}</strong>
+              {skipped.length > 0 && (
+                <small className="warn">
+                  {skipped.map((row) => `Row ${row.rowIndex + 1}: ${row.error}`).join('; ')}
+                </small>
+              )}
             </div>
           </div>
-          <div className="form-actions" style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
-            <Button variant="secondary" onClick={onClose}>Back to collections</Button>
-          </div>
+        </div>
+        <div className="form-actions" style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>
+          <Button variant="secondary" onClick={onClose}>Back to rates</Button>
+        </div>
         </>
       )}
+      
     </Card>
   );
 }

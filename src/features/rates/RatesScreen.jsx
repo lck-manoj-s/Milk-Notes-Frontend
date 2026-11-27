@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { api } from '../api.js';
-import { useAuth } from '../auth-context.js';
-import { useToast } from '../toast-context.js';
-import { formatDateTime, formatMoney } from '../format.js';
-import { PlusIcon, RefreshIcon } from './Icons.jsx';
-import { Pagination } from './Pagination.jsx';
+import { api } from '../../shared/api.js';
+import { useAuth } from '../../shared/auth-context.js';
+import { useToast } from '../../shared/toast-context.js';
+import { formatDateTime, formatMoney } from '../../shared/format.js';
+import { PlusIcon, RefreshIcon } from '../../shared/Icons.jsx';
+import { Pagination } from '../../shared/Pagination.jsx';
 import { RatesImportPanel } from './RatesImportPanel.jsx';
-import { Alert, AppLayout, Badge, Button, Card, ConfirmDialog, Drawer, Field, FormSection, PageHeader } from './ui.jsx';
+import { Alert, AppLayout, Badge, Button, Card, ConfirmDialog, Drawer, Field, FormSection, PageHeader } from '../../shared/ui.jsx';
 
 function toLocalInput(value) {
   const date = new Date(value);

@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Navigate, useParams } from 'react-router-dom';
-import { api } from '../api.js';
-import { useAuth } from '../auth-context.js';
-import { useToast } from '../toast-context.js';
-import { formatMoney } from '../format.js';
-import { InfoIcon, PlusIcon, UsersIcon } from './Icons.jsx';
+import { api } from '../../shared/api.js';
+import { useAuth } from '../../shared/auth-context.js';
+import { useToast } from '../../shared/toast-context.js';
+import { formatMoney } from '../../shared/format.js';
+import { InfoIcon, PlusIcon, UsersIcon } from '../../shared/Icons.jsx';
 import { MembersImportPanel } from './MembersImportPanel.jsx';
-import { Pagination } from './Pagination.jsx';
+import { Pagination } from '../../shared/Pagination.jsx';
 import {
   AppLayout, Badge, Button, Card, CopyButton, Drawer, Field, FormSection, Modal, PageHeader, SkeletonRows,
-} from './ui.jsx';
+} from '../../shared/ui.jsx';
 
 const TYPES = {
   producers: { label: 'Producers', subtitle: 'People and businesses that supply milk to you.' },
@@ -137,6 +137,20 @@ export function MembersScreen() {
     }
   }
 
+  async function toggleMemberActive(member) {
+    try {
+      await api.updateMember(type, member.id, {
+        name: member.name,
+        phone: member.phone ?? null,
+        isMilkman: member.isMilkman,
+        active: !member.active,
+      }, session.token);
+      await load();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
+
   async function handleRegenerateSetupCode(member) {
     setCreated(null);
     setResetResult(null);
@@ -243,9 +257,16 @@ export function MembersScreen() {
                     <td>{formatMoney(member.balance)}</td>
                     <td>
                       <div className="button-row">
-                        <Button onClick={() => openEdit(member)}> Edit </Button>
+                        <Button size="table" onClick={() => openEdit(member)}>Edit</Button>
+                        <Button size="table" variant={member.active ? 'secondary' : 'primary'}
+                          title={member.active ? 'Click to make inactive' : 'Click to make active'}
+                          onClick={() => toggleMemberActive(member)}>
+                          {member.active ? 'Make Inactive' : 'Make Active'}
+                        </Button>
                         {member.userId && !member.passwordSet && (
-                          <Button variant="secondary" onClick={() => handleRegenerateSetupCode(member)}> Reset setup code </Button>
+                          <Button size="table" variant="secondary" onClick={() => handleRegenerateSetupCode(member)}>
+                            Reset setup code
+                          </Button>
                         )}
                       </div>
                     </td>
@@ -267,19 +288,17 @@ export function MembersScreen() {
       <Modal
         open={Boolean(created || resetResult)}
         title={created ? 'Member created' : 'Setup code issued'}
-        description="This code is shown only once. Share it securely with the member so they can set their password."
+        description={created && !created.setupCode
+          ? 'The member has been created.'
+          : 'This code is shown only once. Share it securely with the member so they can set their password.'}
         onClose={() => { setCreated(null); setResetResult(null); }}
       >
-        {created && (
+        {created?.setupCode && (
           <div className="created-code">
             <p className="muted">Login name: <strong>{created.loginName}</strong></p>
-            {created.setupCode ? (
-              <>
-                <div className="code-value code-value--small">{created.setupCode}</div>
-                <CopyButton value={created.setupCode} label="Copy code" />
-                <p className="muted">Valid until {new Date(created.setupCodeExpiresAt).toLocaleString()}</p>
-              </>
-            ) : <p className="muted">No login account was created for this member.</p>}
+            <div className="code-value code-value--small">{created.setupCode}</div>
+            <CopyButton value={created.setupCode} label="Copy code" />
+            <p className="muted">Valid until {new Date(created.setupCodeExpiresAt).toLocaleString()}</p>
           </div>
         )}
         {resetResult && (

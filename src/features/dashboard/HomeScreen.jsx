@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { api } from '../api.js';
-import { useAuth } from '../auth-context.js';
-import { useToast } from '../toast-context.js';
-import { formatMoney, formatQuantity } from '../format.js';
+import { api } from '../../shared/api.js';
+import { useAuth } from '../../shared/auth-context.js';
+import { useToast } from '../../shared/toast-context.js';
+import { formatMoney, formatQuantity } from '../../shared/format.js';
 import {
   ChartIcon,
   FileTextIcon,
@@ -14,8 +14,8 @@ import {
   TruckIcon,
   UsersIcon,
   WalletIcon,
-} from './Icons.jsx';
-import { AppLayout, Badge, Button, Card } from './ui.jsx';
+} from '../../shared/Icons.jsx';
+import { AppLayout, Badge, Button, Card } from '../../shared/ui.jsx';
 
 const milkmanModules = [
   { slug: 'deliveries', icon: TruckIcon, title: 'Deliveries', description: 'Record daily milk delivered to consumers.', available: true },
@@ -46,23 +46,20 @@ function Kpi({ label, value, hint, tone }) {
 }
 
 function MonthlyMilkChart({ rows }) {
-  if (!rows?.length) {
+  const visibleRows = (rows ?? []).filter((row) => Number(row.litres) > 0);
+  if (!visibleRows.length) {
     return <div className="empty-state"><h4>No milk recorded this month</h4><p className="muted">Add a delivery or collection to see the monthly chart.</p></div>;
   }
-  const max = Math.max(...rows.map((row) => Number(row.litres)), 1);
+  const max = Math.max(...visibleRows.map((row) => Number(row.litres)), 1);
   return (
     <div className="milk-chart">
       <div className="chart-bars">
-        {rows
-          .filter((row) => Number(row.litres) !== 0)
-          .map((row) => (
+        {visibleRows.map((row) => (
             <div className="chart-group" key={row.date} style={{ height: '180px' }}>
               <div className="bar-slot">
                 <div
                   className="bar bar--daily"
-                  style={{
-                    height: `${Math.max((Number(row.litres) / max) * 100, 2)}%`
-                  }}
+                  style={{ height: `${(Number(row.litres) / max) * 100}%` }}
                   title={`${row.date}: ${formatQuantity(Number(row.litres) * 1000)}`}
                 />
               </div>
@@ -88,17 +85,14 @@ function num(value) {
   return Number.isFinite(n) ? n : 0;
 }
 
-// "inactive memebers" segment is shown only when the number is greater than 0.
-function inactiveHint(count, kind) {
-  const value = num(count);
-  return value > 0 ? `, ${value} inactive ${kind}` : '';
-}
-
 function DailyMilkTypeChart({ rows }) {
-  if (!rows?.length) {
+  const visibleRows = (rows ?? []).filter((row) =>
+    Number(row.deliveredLitres) > 0 || Number(row.collectedLitres) > 0);
+  if (!visibleRows.length) {
     return <div className="empty-state"><h4>No milk recorded this month</h4><p className="muted">Add a delivery or collection to see the daily chart.</p></div>;
   }
-  const max = Math.max(...rows.flatMap((row) => [Number(row.deliveredLitres), Number(row.collectedLitres)]), 1);
+  const max = Math.max(...visibleRows.flatMap((row) =>
+    [Number(row.deliveredLitres), Number(row.collectedLitres)]), 1);
   return (
     <div className="milk-chart">
       <div className="chart-legend">
@@ -106,19 +100,23 @@ function DailyMilkTypeChart({ rows }) {
         <span><i className="legend-dot legend-collected" />Collected</span>
       </div>
       <div className="chart-bars">
-        {rows.map((row) => (
+        {visibleRows.map((row) => (
           <div className="chart-group" key={row.date}>
             <div className="chart-pair">
-              <div className="bar-slot">
-                <div className="bar bar--delivered"
-                     style={{ height: `${Math.max((Number(row.deliveredLitres) / max) * 100, 2)}%` }}
-                     title={`Delivered ${formatQuantity(Number(row.deliveredLitres) * 1000)}`} />
-              </div>
-              <div className="bar-slot">
-                <div className="bar bar--collected"
-                     style={{ height: `${Math.max((Number(row.collectedLitres) / max) * 100, 2)}%` }}
-                     title={`Collected ${formatQuantity(Number(row.collectedLitres) * 1000)}`} />
-              </div>
+              {Number(row.deliveredLitres) > 0 && (
+                <div className="bar-slot">
+                  <div className="bar bar--delivered"
+                       style={{ height: `${(Number(row.deliveredLitres) / max) * 100}%` }}
+                       title={`Delivered ${formatQuantity(Number(row.deliveredLitres) * 1000)}`} />
+                </div>
+              )}
+              {Number(row.collectedLitres) > 0 && (
+                <div className="bar-slot">
+                  <div className="bar bar--collected"
+                       style={{ height: `${(Number(row.collectedLitres) / max) * 100}%` }}
+                       title={`Collected ${formatQuantity(Number(row.collectedLitres) * 1000)}`} />
+                </div>
+              )}
             </div>
             <span className="chart-label" title={row.date}>{row.date.slice(8, 10)}</span>
           </div>
@@ -221,9 +219,9 @@ export function HomeScreen() {
 
           <KpiGroup title="Daily Money Movements">
             <Kpi label="Payable to producers" value={formatMoney(num(data.collections.amount))}
-              hint={`${num(data.activeProducers)} active producers${inactiveHint(data.inactiveProducers, 'producers')}`} />
+              hint={`${num(data.producersWithCollectionToday)} ${num(data.producersWithCollectionToday) > 1 ? "producers" : "producer"} today`} />
             <Kpi label="Receivable from consumers" value={formatMoney(num(data.deliveries.amount))}
-              hint={`${num(data.activeConsumers)} active consumers${inactiveHint(data.inactiveConsumers, 'consumers')}`} />
+              hint={`${num(data.consumersWithDeliveryToday)} ${num(data.consumersWithDeliveryToday) > 1 ? "consumers" : "consumer"} today`} />
           </KpiGroup>
 
           <KpiGroup title="Monthly Milk Summary">
@@ -235,13 +233,13 @@ export function HomeScreen() {
 
           <KpiGroup title="Monthly Money Movements">
             <Kpi label="Total Payable to producers" value={formatMoney(num(data.monthly.payable))} tone="success"
-              hint={`${num(data.activeProducers)} active producers${inactiveHint(data.inactiveProducers, 'producers')}`} />
+              hint={`${num(data.producersWithCollectionThisMonth)} ${num(data.producersWithCollectionThisMonth) > 1 ? "producers" : "producer"} this month`} />
             <Kpi label="Total Receivable from consumers" value={formatMoney(num(data.monthly.receivable))} tone="success"
-              hint={`${num(data.activeConsumers)} active consumers${inactiveHint(data.inactiveConsumers, 'consumers')}`} />
+              hint={`${num(data.consumersWithDeliveryThisMonth)} ${num(data.consumersWithDeliveryThisMonth) > 1 ? "consumers" : "consumer"} this month`} />
             <Kpi label="Balance payable to producers" value={formatMoney(num(data.payable))} tone="accent"
-              hint={`${num(data.activeProducers)} active producers${inactiveHint(data.inactiveProducers, 'producers')}`} />
+              hint="Current amount owed to producers" />
             <Kpi label="Balance receivable from consumers" value={formatMoney(num(data.receivable))} tone="accent"
-              hint={`${num(data.activeConsumers)} active consumers${inactiveHint(data.inactiveConsumers, 'consumers')}`} />
+              hint="Current amount consumers owe you" />
           </KpiGroup>
           
           <KpiGroup title="Milk Quantity Chart">

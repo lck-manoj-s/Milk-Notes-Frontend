@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { AlertCircleIcon, CheckCircleIcon, CloseIcon } from './components/Icons.jsx';
+import { AlertCircleIcon, CheckCircleIcon, CloseIcon } from './Icons.jsx';
 import { ToastContext } from './toast-context.js';
 
 export function ToastProvider({ children }) {

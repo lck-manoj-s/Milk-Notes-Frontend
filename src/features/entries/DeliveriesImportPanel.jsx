@@ -1,10 +1,10 @@
 import { useState } from 'react';
 
-import { api } from '../api.js';
-import { useAuth } from '../auth-context.js';
-import { useToast } from '../toast-context.js';
+import { api } from '../../shared/api.js';
+import { useAuth } from '../../shared/auth-context.js';
+import { useToast } from '../../shared/toast-context.js';
 
-import { Button, Card } from './ui.jsx';
+import { Button, Card } from '../../shared/ui.jsx';
 
 const SAMPLE = 'consumerName,quantity,date,time,milkType\nNeha Ramesh,2.5,20.11.2026,08:30 AM,COW\nSita,3,21.11.2026,07:15 PM,BUFFALO';
 
