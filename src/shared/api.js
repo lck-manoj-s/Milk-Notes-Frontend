@@ -58,32 +58,40 @@ export const api = {
 
   listAllMembers: (type, token) =>
     request('GET', `${moneyPath(type)}?page=0&size=1000&activeFilter=ALL`, undefined, token),
-  listMembers: (type, { page = 0, size = 20, search = '', activeFilter = 'ACTIVE' } = {}, token) => {
+  listMembers: (type, { page = 0, size = 15, search = '', activeFilter = 'ACTIVE' } = {}, token) => {
     const params = new URLSearchParams({ page, size, activeFilter });
     if (search) params.set('search', search);
     return request('GET', `${moneyPath(type)}?${params}`, undefined, token);
   },
-  listMembersSummary: (type, { page = 0, size = 20, sort = 'name', order = 'asc', search = '' } = {}, token) => {
+  me: (token) => request('GET', '/api/milkman/me', undefined, token),
+  listMembersSummary: (type, { page = 0, size = 15, sort = 'name', order = 'asc', search = '', month = '' } = {}, token) => {
     const params = new URLSearchParams({ page, size, sort, order });
     if (search) params.set('search', search);
+    if (month) params.set('month', month);
     return request('GET', `/api/milkman/members/summary?type=${type}&${params}`, undefined, token);
   },
-  membersSummaryTotals: (type, search, token) =>
-    request('GET', `/api/milkman/members/summary/totals?type=${type}&search=${encodeURIComponent(search ?? '')}`,
-      undefined, token),
+  membersSummaryTotals: (type, search, month, token) => {
+    const params = new URLSearchParams();
+    if (search) params.set('search', search);
+    if (month) params.set('month', month);
+    return request('GET', `/api/milkman/members/summary/totals?type=${type}&${params}`, undefined, token);
+  },
   createMember: (type, body, token) => post(moneyPath(type), body, token),
   updateMember: (type, id, body, token) => request('PUT', `${moneyPath(type)}/${id}`, body, token),
   regenerateMemberSetupCode: (type, memberId, token) => post(`${moneyPath(type)}/${memberId}/setup-code`, {}, token),
 
-  listRates: ({ tab = 'active', page = 0, size = 20 } = {}, token) =>
+  listRates: ({ tab = 'active', page = 0, size = 15 } = {}, token) =>
     request('GET', `/api/milkman/rates?tab=${tab}&page=${page}&size=${size}`, undefined, token),
   createRate: (body, token) => post('/api/milkman/rates', body, token),
   importRates: (rows, token) => post('/api/milkman/rates/import', { rows }, token),
   replaceRate: (id, body, token) => post(`/api/milkman/rates/${id}/replace`, body, token),
   endRate: (id, effectiveTo, token) => request('PUT', `/api/milkman/rates/${id}/end`, { effectiveTo }, token),
 
-  listEntries: (kind, date, token) =>
-    request('GET', `/api/milkman/${kind}?date=${encodeURIComponent(date)}`, undefined, token),
+  listEntries: (kind, { date, page = 0, size = 15, search = '' } = {}, token) => {
+    const params = new URLSearchParams({ date, page, size });
+    if (search) params.set('search', search);
+    return request('GET', `/api/milkman/records/${kind}?${params}`, undefined, token);
+  },
   searchEntries: (kind, { memberId, from, to }, token) => {
     const params = new URLSearchParams();
     if (memberId) params.set('memberId', memberId);
@@ -99,13 +107,16 @@ export const api = {
   setMilkmanActive: (milkmanId, active, token) =>
     request('PUT', `/api/admin/milkmen/${milkmanId}/active`, { active }, token),
   listAdmins: (token) => request('GET', '/api/admin/admins', undefined, token),
-  memberEntrySummary: (kind, date, token) =>
-    request('GET', `/api/milkman/${kind}/members/summary?date=${encodeURIComponent(date)}`, undefined, token),
+  memberEntrySummary: (kind, { date, page = 0, size = 15, search = '' } = {}, token) => {
+    const params = new URLSearchParams({ date, page, size });
+    if (search) params.set('search', search);
+    return request('GET', `/api/milkman/${kind}/members/summary?${params}`, undefined, token);
+  },
   createEntry: (kind, body, token) => post(`/api/milkman/${kind}`, body, token),
   importDeliveries: (rows, token) => post('/api/milkman/deliveries/import', { rows }, token),
   importCollections: (rows, token) => post('/api/milkman/collections/import', { rows }, token),
 
-  listPayments: ({ date, from, to, direction, page = 0, size = 20 }, token) => {
+  listPayments: ({ date, from, to, direction, page = 0, size = 15 }, token) => {
     const params = new URLSearchParams({ page, size });
     if (date) params.set('date', date);
     if (from) params.set('from', from);
@@ -125,7 +136,7 @@ export const api = {
   listMyEntries: (date, token) =>
     request('GET', `/api/member/entries${date ? `?date=${date}` : ''}`, undefined, token),
   getMyEntry: (id, token) => request('GET', `/api/member/entries/${id}`, undefined, token),
-  listCorrections: ({ page = 0, size = 20, status = '', search = '' } = {}, token) => {
+  listCorrections: ({ page = 0, size = 15, status = '', search = '' } = {}, token) => {
     const params = new URLSearchParams({ page, size });
     if (status) params.set('status', status);
     if (search) params.set('search', search);

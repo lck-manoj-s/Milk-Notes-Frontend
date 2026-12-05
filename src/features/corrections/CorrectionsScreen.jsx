@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
+import { MILK_TYPES, CORRECTION_STATUSES, PAGE_SIZE } from '../../shared/constants.js';
+import { useFieldUpdater } from '../../shared/hooks.js';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../../shared/api.js';
 import { useAuth } from '../../shared/auth-context.js';
 import { useToast } from '../../shared/toast-context.js';
 import { formatMoney, formatQuantity, todayIso } from '../../shared/format.js';
+import { parseQuantity } from '../../shared/quantity.js';
 import { Pagination } from '../../shared/Pagination.jsx';
 import { AppLayout, Badge, Button, Card, Drawer, Field } from '../../shared/ui.jsx';
 
@@ -51,7 +54,7 @@ export function CorrectionComparison({ correction, onClose, onDecide, viewerRole
   );
 }
 
-function CorrectionTable({ corrections, onReview }) {
+function CorrectionTable({ corrections, onReview, canDecide = () => true }) {
   if (!corrections || corrections.length === 0) {
     return (
       <div className="empty-state">
@@ -79,7 +82,7 @@ function CorrectionTable({ corrections, onReview }) {
               <td><StatusBadge status={correction.status} /></td>
               <td>
                 {correction.status === 'PROPOSED' ? (
-                  onReview ? (
+                  onReview && canDecide(correction) ? (
                     <Button variant="secondary" size="sm" onClick={() => onReview(correction)}>Review</Button>
                   ) : (
                     <span className="muted">Awaiting {correction.raisedByRole === 'MEMBER' ? 'milkman' : 'member'}</span>
@@ -101,20 +104,20 @@ export function CorrectionsScreen() {
   const [corrections, setCorrections] = useState(null);
   const [pageData, setPageData] = useState(null);
   const [page, setPage] = useState(0);
-  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState('AWAITING');
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [reviewing, setReviewing] = useState(null);
 
   function reload() {
-    return api.listCorrections({ page, size: 20, status: statusFilter === 'AWAITING' ? 'PROPOSED' : statusFilter, search }, session.token)
+    return api.listCorrections({ page, size: PAGE_SIZE, status: statusFilter === 'AWAITING' ? 'PROPOSED' : statusFilter, search }, session.token)
       .then((data) => { setPageData(data); setCorrections(data?.content ?? []); })
       .catch((err) => { setPageData(null); setCorrections([]); toast(err.message, 'error'); });
   }
 
   useEffect(() => {
     let active = true;
-    api.listCorrections({ page, size: 20, status: statusFilter === 'AWAITING' ? 'PROPOSED' : statusFilter, search }, session.token)
+    api.listCorrections({ page, size: PAGE_SIZE, status: statusFilter === 'AWAITING' ? 'PROPOSED' : statusFilter, search }, session.token)
       .then((data) => { if (active) { setPageData(data); setCorrections(data?.content ?? []); } })
       .catch((err) => { if (active) { setPageData(null); setCorrections([]); toast(err.message, 'error'); } });
     return () => { active = false; };
@@ -151,7 +154,7 @@ export function CorrectionsScreen() {
               placeholder="Search reason, #ID or member ID" aria-label="Search corrections" />
           </div>
           <div className="preset-row">
-            {['ALL', 'AWAITING', 'ACCEPTED', 'REJECTED'].map((status) => (
+            {CORRECTION_STATUSES.map((status) => (
               <button key={status} type="button" className={statusFilter === status ? 'active' : ''}
                 onClick={() => { setStatusFilter(status); setPage(0); }}>
                 {status === 'ALL' ? 'All' : status === 'AWAITING' ? 'Awaiting my decision' : status.charAt(0) + status.slice(1).toLowerCase()}
@@ -164,12 +167,13 @@ export function CorrectionsScreen() {
           <CorrectionTable
             corrections={corrections.filter((c) => statusFilter !== 'AWAITING'
               || (c.status === 'PROPOSED' && c.raisedByRole !== session.role))}
-            onReview={setReviewing} />
+            onReview={setReviewing}
+            canDecide={(correction) => correction.status === 'PROPOSED' && correction.raisedByRole === 'MEMBER'} />
         )}
       </Card>
       <Pagination
         page={pageData?.page ?? page} totalPages={pageData?.totalPages ?? 0}
-        totalElements={pageData?.totalElements ?? 0} size={pageData?.size ?? 20}
+        totalElements={pageData?.totalElements ?? 0} size={pageData?.size ?? 15}
         onChange={setPage}
       />
       <CorrectionComparison
@@ -211,11 +215,11 @@ export function CorrectionFormScreen() {
   const [pickerEntries, setPickerEntries] = useState([]);
   const memberId = params.get('memberId');
 
-  const proposedQty = Number(form.quantityMl);
+  const parsedQty = parseQuantity(form.quantityMl, 'ml', true);
   const rate = Number(entry?.ratePerLitre ?? 0);
   const originalAmount = Number(entry?.amount ?? 0);
-  const hasQty = form.quantityMl !== '' && !Number.isNaN(proposedQty) && proposedQty >= 0;
-  const proposedAmount = hasQty ? (rate * proposedQty / 1000) : 0;
+  const hasQty = form.quantityMl !== '' && !parsedQty.error;
+  const proposedAmount = hasQty ? (rate * parsedQty.ml / 1000) : 0;
   const adjustment = hasQty ? proposedAmount - originalAmount : 0;
 
   const loadOriginal = useCallback(async (kindValue, id) => {
@@ -278,9 +282,7 @@ export function CorrectionFormScreen() {
     return () => { active = false; };
   }, [kind, entryId, fromMember, session.token, toast]);
 
-  function update(field) {
-    return (event) => setForm((previous) => ({ ...previous, [field]: event.target.value }));
-  }
+  const update = useFieldUpdater(setForm);
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -288,12 +290,13 @@ export function CorrectionFormScreen() {
       toast('Choose an entry, enter a quantity (0 removes it) and give a reason.', 'error');
       return;
     }
+    if (parsedQty.error) { toast(parsedQty.error, 'error'); return; }
     setBusy(true);
     try {
       const payload = {
         entryKind: form.entryKind,
         originalEntryId: Number(form.originalEntryId),
-        proposedQtyMl: Number(form.quantityMl),
+        proposedQtyMl: parsedQty.ml,
         proposedMilkType: form.milkType,
         reason: form.reason.trim(),
       };
@@ -383,15 +386,16 @@ export function CorrectionFormScreen() {
           )}
           <form className="stack" onSubmit={handleSubmit}>
             <div className="form-row">
-              <Field id="corr-qty" label="Correct quantity (ml)" type="number" min="0"
+              <Field id="corr-qty" label="Correct quantity (ml)" type="number" min="0" step="any"
                 value={form.quantityMl} onChange={update('quantityMl')}
-                placeholder="e.g. 1000" hint="Set to 0 to remove this entry." />
+                placeholder="e.g. 1000" hint="Up to 6 digits, 3 decimals. Set to 0 to remove this entry." />
               <label className="field">
                 <span>Milk type</span>
                 <div className="input-wrap">
                   <select value={form.milkType} onChange={update('milkType')}>
-                    <option value="COW">Cow</option>
-                    <option value="BUFFALO">Buffalo</option>
+                    {MILK_TYPES.map((type) => (
+                      <option key={type.value} value={type.value}>{type.label}</option>
+                    ))}
                   </select>
                 </div>
               </label>
@@ -402,6 +406,12 @@ export function CorrectionFormScreen() {
                 <input value={form.reason} onChange={update('reason')} placeholder="e.g. Measured 1 L, recorded 2 L" maxLength={300} />
               </div>
             </label>
+            {entry && hasQty && (
+              <p className="correction-impact">
+                {formatQuantity(entry.quantityMl)} → {formatQuantity(parsedQty.ml)}
+                {' · '}Adjustment {formatMoney(adjustment)}
+              </p>
+            )}
             <div className="button-row">
               <Button type="submit" loading={busy}>Send proposal</Button>
               <Button variant="secondary" onClick={() => navigate(fromMember ? '/app/my-corrections' : '/app/corrections')}>Cancel</Button>
@@ -418,7 +428,7 @@ export function CorrectionFormScreen() {
                 <thead><tr><th>Field</th><th>Before this correction</th><th>Proposed</th></tr></thead>
                 <tbody>
                   <tr><td className="muted">Quantity</td><td>{formatQuantity(entry.quantityMl)}</td>
-                    <td><strong>{hasQty ? (proposedQty === 0 ? '0 ml (remove)' : formatQuantity(proposedQty)) : '—'}</strong></td></tr>
+                    <td><strong>{hasQty ? (parsedQty.ml === 0 ? '0 ml (remove)' : formatQuantity(parsedQty.ml)) : '—'}</strong></td></tr>
                   <tr><td className="muted">Milk type</td><td>{entry.milkType}</td><td><strong>{form.milkType}</strong></td></tr>
                   <tr><td className="muted">Amount</td><td>{formatMoney(originalAmount)}</td>
                     <td><strong>{hasQty ? formatMoney(proposedAmount) : '—'}</strong></td></tr>
@@ -443,7 +453,7 @@ export function MemberCorrectionsScreen() {
   const toast = useToast();
   const navigate = useNavigate();
   const [corrections, setCorrections] = useState(null);
-  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState('AWAITING');
   const [reviewing, setReviewing] = useState(null);
 
   function load() {
@@ -470,7 +480,7 @@ export function MemberCorrectionsScreen() {
     <AppLayout session={session} onLogout={logout} section="My account">
       <div className="page-header">
         <div>
-          <p className="eyebrow">Read-only access</p>
+          <p className="eyebrow">Your corrections</p>
           <h1>Corrections</h1>
           <p className="page-subtitle">Review milkman proposals, or raise your own correction.</p>
         </div>
@@ -478,17 +488,22 @@ export function MemberCorrectionsScreen() {
       </div>
       <Card title="Proposed changes" description="Nothing changes until the other party agrees.">
         <div className="preset-row">
-          {['ALL', 'AWAITING', 'ACCEPTED', 'REJECTED'].map((status) => (
+          {CORRECTION_STATUSES.map((status) => (
             <button key={status} type="button" className={statusFilter === status ? 'active' : ''}
-              onClick={() => { setStatusFilter(status); setPage(0); }}>
+              onClick={() => setStatusFilter(status)}>
               {status === 'ALL' ? 'All' : status === 'AWAITING' ? 'Awaiting my decision' : status.charAt(0) + status.slice(1).toLowerCase()}
             </button>
           ))}
         </div>
         {corrections === null ? <p className="muted">Loading corrections…</p> : (
           <CorrectionTable
-            corrections={statusFilter === 'ALL' ? corrections : corrections.filter((c) => c.status === statusFilter)}
-            onReview={setReviewing} />
+            corrections={corrections.filter((c) => {
+              if (statusFilter === 'ALL') return true;
+              if (statusFilter === 'AWAITING') return c.status === 'PROPOSED' && c.raisedByRole === 'MILKMAN';
+              return c.status === statusFilter;
+            })}
+            onReview={setReviewing}
+            canDecide={(correction) => correction.status === 'PROPOSED' && correction.raisedByRole === 'MILKMAN'} />
         )}
       </Card>
       <CorrectionComparison

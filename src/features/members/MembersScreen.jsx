@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { ACTIVE_FILTERS, FILTER_LABELS, MEMBER_LABELS, PAGE_SIZE } from '../../shared/constants.js';
+import { useFieldUpdater } from '../../shared/hooks.js';
 import { NavLink, Navigate, useParams } from 'react-router-dom';
 import { api } from '../../shared/api.js';
 import { useAuth } from '../../shared/auth-context.js';
@@ -7,13 +9,14 @@ import { formatMoney } from '../../shared/format.js';
 import { InfoIcon, PlusIcon, UsersIcon } from '../../shared/Icons.jsx';
 import { MembersImportPanel } from './MembersImportPanel.jsx';
 import { Pagination } from '../../shared/Pagination.jsx';
+import { loginNameError, nameError } from '../../shared/validation.js';
 import {
   AppLayout, Badge, Button, Card, CopyButton, Drawer, Field, FormSection, Modal, PageHeader, SkeletonRows,
 } from '../../shared/ui.jsx';
 
 const TYPES = {
-  producers: { label: 'Producers', subtitle: 'People and businesses that supply milk to you.' },
-  consumers: { label: 'Consumers', subtitle: 'People and businesses that buy milk from you.' },
+  producers: { label: MEMBER_LABELS.producers, subtitle: 'People and businesses that supply milk to you.' },
+  consumers: { label: MEMBER_LABELS.consumers, subtitle: 'People and businesses that buy milk from you.' },
 };
 
 const emptyForm = () => ({ name: '', phone: '', isMilkman: false, active: true, wantsAccount: false, loginName: '', displayName: '' });
@@ -46,7 +49,7 @@ export function MembersScreen() {
   const [resetResult, setResetResult] = useState(null);
 
   function load() {
-    return api.listMembers(type, { page, size: 20, search, activeFilter }, session.token)
+    return api.listMembers(type, { page, size: PAGE_SIZE, search, activeFilter }, session.token)
       .then((data) => { setPageData(data); setMembers(data?.content ?? []); })
       .catch((err) => { setPageData(null); setMembers([]); toast(err.message, 'error'); });
   }
@@ -54,9 +57,10 @@ export function MembersScreen() {
   function handleBackFromImport() {
     setImportType(null);
     load();
+    loadTabCounts();
   }
 
-  useEffect(() => {
+  const loadTabCounts = useCallback(() => {
     let active = true;
     Promise.all([
       api.listAllMembers('producers', session.token),
@@ -67,10 +71,12 @@ export function MembersScreen() {
     return () => { active = false; };
   }, [session.token]);
 
+  useEffect(() => loadTabCounts(), [loadTabCounts]);
+
   useEffect(() => {
     if (!config) return undefined;
     let active = true;
-    api.listMembers(type, { page, size: 20, search, activeFilter }, session.token)
+    api.listMembers(type, { page, size: PAGE_SIZE, search, activeFilter }, session.token)
       .then((data) => {
         if (active) { setPageData(data); setMembers(data?.content ?? []); }
       })
@@ -78,11 +84,10 @@ export function MembersScreen() {
     return () => { active = false; };
   }, [type, session.token, config, page, search, activeFilter, toast]);
 
+  const update = useFieldUpdater(setForm);
+
   if (!config) return <Navigate to="/app/members/producers" replace />;
 
-  function update(field) {
-    return (event) => setForm((previous) => ({ ...previous, [field]: event.target.value }));
-  }
 
   function openAdd() {
     setEditing(null);
@@ -104,11 +109,17 @@ export function MembersScreen() {
 
   async function handleSubmit(event) {
     event.preventDefault();
-    if (!form.name.trim()) { toast('Name is required.', 'error'); return; }
-    const displayName = displayNameAuto ? form.name : form.displayName;
-    if (!editing && form.wantsAccount && (!form.loginName.trim() || !displayName.trim())) {
-      toast('Login name and display name are required for a new account.', 'error');
-      return;
+    const name = form.name.trim();
+    const nameProblem = nameError(name, 'Name');
+    if (nameProblem) { toast(nameProblem, 'error'); return; }
+    const displayName = (displayNameAuto ? name : form.displayName).trim();
+    if (!editing && form.wantsAccount) {
+      if (!form.loginName.trim() || !displayName) {
+        toast('Login name and display name are required for a new account.', 'error');
+        return;
+      }
+      const accountProblem = loginNameError(form.loginName.trim()) || nameError(displayName, 'Display name');
+      if (accountProblem) { toast(accountProblem, 'error'); return; }
     }
     setBusy(true);
     try {
@@ -130,6 +141,7 @@ export function MembersScreen() {
       }
       setForm(emptyForm());
       await load();
+      loadTabCounts();
     } catch (err) {
       toast(err.message, 'error');
     } finally {
@@ -146,6 +158,7 @@ export function MembersScreen() {
         active: !member.active,
       }, session.token);
       await load();
+      loadTabCounts();
     } catch (err) {
       toast(err.message, 'error');
     }
@@ -194,7 +207,6 @@ export function MembersScreen() {
         <NavLink to="/app/members/consumers" className={({ isActive }) => (isActive ? 'active' : '')}>
           Consumers <span className="tab-count">{tabCounts.consumers}</span>
         </NavLink>
-        <NavLink to="/app/members/monthly-summary">Monthly summary</NavLink>
       </div>
 
 
@@ -211,10 +223,10 @@ export function MembersScreen() {
           </div>
 
           <div className="preset-row">
-            {['ALL', 'ACTIVE', 'INACTIVE'].map((filter) => (
+            {ACTIVE_FILTERS.map((filter) => (
               <button key={filter} type="button" className={activeFilter === filter ? 'active' : ''}
                 onClick={() => { setActiveFilter(filter); setPage(0); }}>
-                {filter === 'ALL' ? 'All' : filter.charAt(0) + filter.slice(1).toLowerCase()}
+                {FILTER_LABELS[filter]}
               </button>
             ))}
           </div>
@@ -279,7 +291,7 @@ export function MembersScreen() {
       </Card>
       <Pagination
         page={pageData?.page ?? page} totalPages={pageData?.totalPages ?? 0}
-        totalElements={pageData?.totalElements ?? 0} size={pageData?.size ?? 20}
+        totalElements={pageData?.totalElements ?? 0} size={pageData?.size ?? 15}
         onChange={setPage}
       />
       </>
@@ -318,7 +330,8 @@ export function MembersScreen() {
         title={editing ? 'Edit member' : `Add ${type === 'producers' ? 'producer' : 'consumer'}`}>
         <form className="stack" onSubmit={handleSubmit}>
           <FormSection title="Member details">
-            <Field id="member-name" label="Name" value={form.name} onChange={update('name')} placeholder="e.g. Ramesh Dairy" />
+            <Field id="member-name" label="Name" value={form.name} onChange={update('name')} placeholder="e.g. Ramesh Dairy"
+              maxLength={100} hint="Letters, digits and spaces; must start with a letter." />
             <Field id="member-phone" label={<span>Phone <span className="opt">Optional</span></span>}
               value={form.phone} onChange={update('phone')} placeholder="e.g. 9876543210" />
             <label className="checkbox">
@@ -351,9 +364,11 @@ export function MembersScreen() {
                       }} />
                     <span>Use the member name as the display name</span>
                   </label>
-                  <Field id="member-login" label="Login name" value={form.loginName} onChange={update('loginName')} placeholder="e.g. ramesh" />
+                  <Field id="member-login" label="Login name" value={form.loginName} onChange={update('loginName')} placeholder="e.g. ramesh"
+                    maxLength={15} hint="Up to 15 lowercase letters or digits; must start with a letter." />
                   {!displayNameAuto && (
-                    <Field id="member-display" label="Display name" value={form.displayName} onChange={update('displayName')} placeholder="e.g. Ramesh" />
+                    <Field id="member-display" label="Display name" value={form.displayName} onChange={update('displayName')} placeholder="e.g. Ramesh"
+                      maxLength={100} hint="Letters, digits and spaces; must start with a letter." />
                   )}
                 </>
               )}

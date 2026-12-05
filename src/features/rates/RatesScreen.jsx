@@ -1,24 +1,20 @@
 import { useEffect, useState } from 'react';
+import { MILK_TYPES, PAGE_SIZE } from '../../shared/constants.js';
+import { useFieldUpdater } from '../../shared/hooks.js';
 import { api } from '../../shared/api.js';
 import { useAuth } from '../../shared/auth-context.js';
 import { useToast } from '../../shared/toast-context.js';
-import { formatDateTime, formatMoney } from '../../shared/format.js';
+import { formatMoney, toDateInput } from '../../shared/format.js';
 import { PlusIcon, RefreshIcon } from '../../shared/Icons.jsx';
 import { Pagination } from '../../shared/Pagination.jsx';
 import { RatesImportPanel } from './RatesImportPanel.jsx';
 import { Alert, AppLayout, Badge, Button, Card, ConfirmDialog, Drawer, Field, FormSection, PageHeader } from '../../shared/ui.jsx';
 
-function toLocalInput(value) {
-  const date = new Date(value);
-  const offset = date.getTimezoneOffset();
-  return new Date(date.getTime() - offset * 60000).toISOString().slice(0, 16);
-}
-
-const NOW_INPUT = toLocalInput(new Date());
+const TODAY_INPUT = toDateInput();
 
 const emptyForm = () => ({
   type: 'SALE', milkType: 'COW', ratePerLitre: '',
-  effectiveFrom: NOW_INPUT, effectiveTo: '',
+  effectiveFrom: TODAY_INPUT, effectiveTo: '',
 });
 
 export function RatesScreen() {
@@ -32,6 +28,7 @@ export function RatesScreen() {
   const [tab, setTab] = useState('active');
   const [restarting, setRestarting] = useState(false);
   const [replacing, setReplacing] = useState(null);
+  const [replaceDrawerOpen, setReplaceDrawerOpen] = useState(false);
   const [endingRate, setEndingRate] = useState(null);
   const [replaceConfirm, setReplaceConfirm] = useState(false);
   const [replaceForm, setReplaceForm] = useState({ newRatePerLitre: '', effectiveFrom: '' });
@@ -39,7 +36,7 @@ export function RatesScreen() {
   const [importOpen, setImportOpen] = useState(false);
 
   function load() {
-    return api.listRates({ tab, page, size: 20 }, session.token)
+    return api.listRates({ tab, page, size: PAGE_SIZE }, session.token)
       .then((data) => { setPageData(data); setRates(data?.content ?? []); })
       .catch((err) => { setRates([]); toast(err.message, 'error'); });
   }
@@ -51,19 +48,17 @@ export function RatesScreen() {
 
   useEffect(() => {
     let active = true;
-    api.listRates({ tab, page, size: 20 }, session.token)
+    api.listRates({ tab, page, size: PAGE_SIZE }, session.token)
       .then((data) => { if (active) { setPageData(data); setRates(data?.content ?? []); } })
       .catch((err) => { if (active) { setRates([]); toast(err.message, 'error'); } });
     return () => { active = false; };
   }, [session.token, tab, page, toast]);
 
-  function update(field) {
-    return (event) => setForm((previous) => ({ ...previous, [field]: event.target.value }));
-  }
+  const update = useFieldUpdater(setForm);
 
   function openAdd() {
     setRestarting(false);
-    setForm({ ...emptyForm(), effectiveFrom: toLocalInput(new Date()) });
+    setForm({ ...emptyForm(), effectiveFrom: toDateInput() });
         setDrawerOpen(true);
   }
 
@@ -75,7 +70,7 @@ export function RatesScreen() {
       ratePerLitre: String(rate.ratePerLitre),
       // Use the current time, not a value captured when the page loaded —
       // otherwise the new rate overlaps the old one's end time.
-      effectiveFrom: toLocalInput(new Date()),
+      effectiveFrom: toDateInput(rate.effectiveFrom),
       effectiveTo: '',
     });
         setDrawerOpen(true);
@@ -93,8 +88,8 @@ export function RatesScreen() {
         type: form.type,
         milkType: form.milkType,
         ratePerLitre: Number(form.ratePerLitre),
-        effectiveFrom: new Date(form.effectiveFrom).toISOString(),
-        ...(form.effectiveTo ? { effectiveTo: new Date(form.effectiveTo).toISOString() } : {}),
+        effectiveFrom: form.effectiveFrom,
+        ...(form.effectiveTo ? { effectiveTo: form.effectiveTo } : {}),
       }, session.token);
       setForm(emptyForm());
       setRestarting(false);
@@ -111,9 +106,10 @@ export function RatesScreen() {
   function openReplace(rate) {
     setReplaceForm({
       newRatePerLitre: String(rate.ratePerLitre),
-      effectiveFrom: toLocalInput(rate.effectiveFrom).slice(0, 10),
+      effectiveFrom: toDateInput(rate.effectiveFrom),
     });
     setReplacing(rate);
+    setReplaceDrawerOpen(true);
   }
 
   function handleReplace(event) {
@@ -122,11 +118,14 @@ export function RatesScreen() {
       toast('Enter a new rate and an effective date.', 'error');
       return;
     }
+    // Close the form before showing the confirmation so overlays never stack.
+    setReplaceDrawerOpen(false);
     setReplaceConfirm(true);
   }
 
   async function confirmReplace() {
     setReplaceConfirm(false);
+    if (!replacing) return;
     setBusy(true);
     try {
       const result = await api.replaceRate(replacing.id, {
@@ -215,8 +214,8 @@ export function RatesScreen() {
                     <td><Badge tone={rate.type === 'EXCHANGE' ? 'accent' : 'neutral'}>{rate.type}</Badge></td>
                     <td>{rate.milkType}</td>
                     <td><strong>{formatMoney(rate.ratePerLitre)}</strong></td>
-                    <td className="muted">{formatDateTime(rate.effectiveFrom)}</td>
-                    <td className="muted">{rate.effectiveTo ? formatDateTime(rate.effectiveTo) : 'Open'}</td>
+                    <td className="muted">{rate.effectiveFrom}</td>
+                    <td className="muted">{rate.effectiveTo ?? 'Open'}</td>
                     <td>
                       {tab === 'active' ? (
                         <div className="button-row">
@@ -258,8 +257,9 @@ export function RatesScreen() {
                 <span>Milk type</span>
                 <div className="input-wrap">
                   <select value={form.milkType} onChange={update('milkType')}>
-                    <option value="COW">Cow</option>
-                    <option value="BUFFALO">Buffalo</option>
+                    {MILK_TYPES.map((type) => (
+                      <option key={type.value} value={type.value}>{type.label}</option>
+                    ))}
                   </select>
                 </div>
               </label>
@@ -269,9 +269,9 @@ export function RatesScreen() {
               onChange={update('ratePerLitre')} placeholder="e.g. 45.50" />
           </FormSection>
           <FormSection title="Validity">
-            <Field id="rate-from" label="Effective from" type="datetime-local" value={form.effectiveFrom} onChange={update('effectiveFrom')} />
+            <Field id="rate-from" label="Effective from" type="date" value={form.effectiveFrom} onChange={update('effectiveFrom')} />
             <Field id="rate-to" label={<span>Effective to <span className="opt">Optional</span></span>}
-              type="datetime-local" value={form.effectiveTo} onChange={update('effectiveTo')}
+              type="date" value={form.effectiveTo} onChange={update('effectiveTo')}
               hint="Leave empty for an ongoing rate. Ending a rate keeps its history." />
           </FormSection>
           <div className="form-actions">
@@ -282,7 +282,7 @@ export function RatesScreen() {
       </Drawer>
       <Pagination
         page={pageData?.page ?? page} totalPages={pageData?.totalPages ?? 0}
-        totalElements={pageData?.totalElements ?? 0} size={pageData?.size ?? 20}
+        totalElements={pageData?.totalElements ?? 0} size={pageData?.size ?? 15}
         onChange={setPage}
       />
 
@@ -302,7 +302,7 @@ export function RatesScreen() {
         onConfirm={handleEnd} onClose={() => setEndingRate(null)}
       />
 
-      <Drawer open={Boolean(replacing)} onClose={() => setReplacing(null)} title="Replace rate">
+      <Drawer open={replaceDrawerOpen} onClose={() => setReplaceDrawerOpen(false)} title="Replace rate">
         {replacing && (
           <form className="stack" onSubmit={handleReplace}>
             <Alert tone="info" title="This changes past calculations">
@@ -310,7 +310,7 @@ export function RatesScreen() {
               effective date will be recalculated at the new rate, and member balances updated.
             </Alert>
             <p className="muted">
-              Current: {formatMoney(replacing.ratePerLitre)}/L from {formatDateTime(replacing.effectiveFrom)}
+              Current: {formatMoney(replacing.ratePerLitre)}/L from {replacing.effectiveFrom}
             </p>
             <Field id="replace-rate" label="New rate per litre (₹)" type="number" step="0.01" min="0.01"
               value={replaceForm.newRatePerLitre}
@@ -319,7 +319,7 @@ export function RatesScreen() {
               onChange={(event) => setReplaceForm((previous) => ({ ...previous, effectiveFrom: event.target.value }))} />
             <div className="button-row">
               <Button type="submit" loading={busy}>Replace and recompute</Button>
-              <Button variant="secondary" onClick={() => setReplacing(null)}>Cancel</Button>
+              <Button variant="secondary" onClick={() => setReplaceDrawerOpen(false)}>Cancel</Button>
             </div>
           </form>
         )}

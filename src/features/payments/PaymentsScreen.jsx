@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { PAGE_SIZE } from '../../shared/constants.js';
+import { useFieldUpdater } from '../../shared/hooks.js';
 import { api } from '../../shared/api.js';
 import { useAuth } from '../../shared/auth-context.js';
 import { useToast } from '../../shared/toast-context.js';
@@ -33,7 +35,7 @@ export function PaymentsScreen() {
 
   function load() {
     return Promise.all([
-      api.listPayments({ date: date || null, from: from || null, to: to || null, direction, page, size: 20 }, session.token),
+      api.listPayments({ date: date || null, from: from || null, to: to || null, direction, page, size: PAGE_SIZE }, session.token),
       api.listAllMembers(config.members, session.token),
     ])
       .then(([p, m]) => { setPageData(p); setPayments(p?.content ?? []); setMembers(m?.content ?? m ?? []); })
@@ -43,7 +45,7 @@ export function PaymentsScreen() {
   useEffect(() => {
     let active = true;
     Promise.all([
-      api.listPayments({ date: date || null, from: from || null, to: to || null, direction, page, size: 20 }, session.token),
+      api.listPayments({ date: date || null, from: from || null, to: to || null, direction, page, size: PAGE_SIZE }, session.token),
       api.listAllMembers(config.members, session.token),
     ])
       .then(([p, m]) => {
@@ -53,20 +55,36 @@ export function PaymentsScreen() {
     return () => { active = false; };
   }, [session.token, direction, date, from, to, page, config, toast]);
 
-  function update(field) {
-    return (event) => setForm((previous) => ({ ...previous, [field]: event.target.value }));
-  }
+  const update = useFieldUpdater(setForm);
+
+  const selectedMember = (members ?? []).find((member) => String(member.id) === String(form.memberId));
+  const availableBalance = Number(selectedMember?.balance ?? 0);
+  const balanceLabel = config.members === 'producers' ? 'Payable to producer' : 'Receivable from consumer';
+  const amount = Number(form.amount);
+  const amountProblem = form.amount === '' || !Number.isFinite(amount) || amount <= 0
+    ? null
+    : availableBalance <= 0
+      ? 'No amount is due from this member.'
+      : amount > availableBalance
+        ? `Amount cannot exceed the balance of ${formatMoney(availableBalance)}.`
+        : null;
 
   function openDrawer() {
     setForm(emptyForm(todayIso()));
     setDrawerOpen(true);
+    api.listAllMembers(config.members, session.token)
+      .then((data) => setMembers(data?.content ?? data ?? []))
+      .catch(() => {});
   }
 
   async function handleSubmit(event) {
     event.preventDefault();
-    const amount = Number(form.amount);
     if (!form.memberId || !amount || amount <= 0) {
       toast('Choose a member and enter an amount greater than zero.', 'error');
+      return;
+    }
+    if (amountProblem) {
+      toast(amountProblem, 'error');
       return;
     }
     setBusy(true);
@@ -159,6 +177,7 @@ export function PaymentsScreen() {
           </Card>
       <Pagination
         page={pageData?.page ?? page} totalPages={pageData?.totalPages ?? 0}
+        totalElements={pageData?.totalElements ?? 0} size={pageData?.size ?? 15}
         onChange={setPage}
       />
 
@@ -169,14 +188,19 @@ export function PaymentsScreen() {
             <div className="input-wrap">
               <select value={form.memberId} onChange={update('memberId')}>
                 <option value="">Select {config.memberLabel.toLowerCase()}</option>
-                {(members ?? []).map((member) => (
+                {(members ?? []).filter((member) => member.active).map((member) => (
                   <option key={member.id} value={member.id}>{member.name}</option>
                 ))}
               </select>
             </div>
+            {selectedMember && (
+              <p className="muted">{balanceLabel}: <strong>{formatMoney(selectedMember.balance)}</strong></p>
+            )}
           </label>
           <div className="form-row">
             <Field id="payment-amount" label="Amount (₹)" type="number" step="0.01" min="0.01"
+              max={availableBalance > 0 ? availableBalance : 0}
+              error={amountProblem ?? undefined}
               value={form.amount} onChange={update('amount')} placeholder="e.g. 500" />
             <label className="field">
               <span>Method</span>

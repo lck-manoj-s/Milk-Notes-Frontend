@@ -15,7 +15,7 @@ import {
   UsersIcon,
   WalletIcon,
 } from '../../shared/Icons.jsx';
-import { AppLayout, Badge, Button, Card } from '../../shared/ui.jsx';
+import { AppLayout, Badge, Button, Card, Kpi, KpiGroup } from '../../shared/ui.jsx';
 
 const milkmanModules = [
   { slug: 'deliveries', icon: TruckIcon, title: 'Deliveries', description: 'Record daily milk delivered to consumers.', available: true },
@@ -34,16 +34,6 @@ const memberModules = [
 
 const allModules = [...milkmanModules, ...memberModules];
 const TODAY_DATE = new Date();
-
-function Kpi({ label, value, hint, tone }) {
-  return (
-    <div className={`kpi ${tone ? `kpi--${tone}` : ''}`}>
-      <span>{label}</span>
-      <strong>{value}</strong>
-      {hint && <small>{hint}</small>}
-    </div>
-  );
-}
 
 function MonthlyMilkChart({ rows }) {
   const visibleRows = (rows ?? []).filter((row) => Number(row.litres) > 0);
@@ -128,15 +118,6 @@ function DailyMilkTypeChart({ rows }) {
   );
 }
 
-function KpiGroup({ title, children, tone }) {
-  return (
-    <section className={`kpi-group ${tone ? `kpi-group--${tone}` : ''}`}>
-      <div className="kpi-group-title">{title}</div>
-      <div className="kpi-grid">{children}</div>
-    </section>
-  );
-}
-
 function KpiSkeletons() {
   return (
     <div className="kpi-grid">
@@ -193,7 +174,7 @@ export function HomeScreen() {
               <Link className="btn btn--primary btn--md" to="/app/deliveries"><PlusIcon size={16} />Add delivery</Link>
               <Link className="btn btn--secondary btn--md" to="/app/collections"><InboxIcon size={16} />Add collection</Link>
               <Link className="btn btn--secondary btn--md" to="/app/payments"><WalletIcon size={16} />Record payment</Link>
-              <Link className="btn btn--secondary btn--md" to="/app/members/monthly-summary"><UsersIcon size={16} />Members summary</Link>
+              <Link className="btn btn--secondary btn--md" to="/app/summary/producers"><UsersIcon size={16} />Members summary</Link>
               {data.pendingCorrections > 0 && (
                 <Link className="btn btn--secondary btn--md" to="/app/corrections"><RefreshIcon size={16} />Review corrections ({data.pendingCorrections})</Link>
               )}
@@ -217,7 +198,7 @@ export function HomeScreen() {
               tone={data.consumersWithoutEntry ? "warn" : ""} />
           </KpiGroup>
 
-          <KpiGroup title="Daily Money Movements">
+          <KpiGroup title="Daily Transactions">
             <Kpi label="Payable to producers" value={formatMoney(num(data.collections.amount))}
               hint={`${num(data.producersWithCollectionToday)} ${num(data.producersWithCollectionToday) > 1 ? "producers" : "producer"} today`} />
             <Kpi label="Receivable from consumers" value={formatMoney(num(data.deliveries.amount))}
@@ -231,15 +212,15 @@ export function HomeScreen() {
               hint={`${data.monthly.collectionCount} collections`} />
           </KpiGroup>
 
-          <KpiGroup title="Monthly Money Movements">
+          <KpiGroup title="Money Movements">
             <Kpi label="Total Payable to producers" value={formatMoney(num(data.monthly.payable))} tone="success"
               hint={`${num(data.producersWithCollectionThisMonth)} ${num(data.producersWithCollectionThisMonth) > 1 ? "producers" : "producer"} this month`} />
             <Kpi label="Total Receivable from consumers" value={formatMoney(num(data.monthly.receivable))} tone="success"
               hint={`${num(data.consumersWithDeliveryThisMonth)} ${num(data.consumersWithDeliveryThisMonth) > 1 ? "consumers" : "consumer"} this month`} />
             <Kpi label="Balance payable to producers" value={formatMoney(num(data.payable))} tone="accent"
-              hint="Current amount owed to producers" />
+              hint="Lifetime amount owed to producers" />
             <Kpi label="Balance receivable from consumers" value={formatMoney(num(data.receivable))} tone="accent"
-              hint="Current amount consumers owe you" />
+              hint="Lifetime amount consumers owe you" />
           </KpiGroup>
           
           <KpiGroup title="Milk Quantity Chart">

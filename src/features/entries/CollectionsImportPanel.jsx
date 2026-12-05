@@ -1,64 +1,21 @@
 import { useState } from 'react';
+import { PAGE_SIZE } from '../../shared/constants.js';
+import { Pagination } from '../../shared/Pagination.jsx';
+import { downloadCsvFile, makeNormalizeKey, readCsvFile } from '../../shared/csv.js';
+
+const normalizeKey = makeNormalizeKey({
+    producername: 'producerName', name: 'producerName',
+    quantity: 'quantity', date: 'date', time: 'time', milktype: 'milkType',
+  }, { stripSpaces: true });
 
 import { api } from '../../shared/api.js';
 import { useAuth } from '../../shared/auth-context.js';
 import { useToast } from '../../shared/toast-context.js';
+import { parseQuantity } from '../../shared/quantity.js';
 
 import { Button, Card } from '../../shared/ui.jsx';
 
 const SAMPLE = 'producerName,quantity,date,time,milkType\nSharma Dairy,5,20.11.2026,06:00 AM,COW\nAmul Farm,4.5,21.11.2026,05:30 PM,BUFFALO';
-
-function parseCsvLine(line) {
-  const values = [];
-  let field = '';
-  let inQuotes = false;
-  for (let i = 0; i < line.length; i += 1) {
-    const ch = line[i];
-    if (inQuotes) {
-      if (ch === '"') {
-        if (line[i + 1] === '"') { field += '"'; i += 1; }
-        else inQuotes = false;
-      } else field += ch;
-    } else if (ch === '"') inQuotes = true;
-    else if (ch === ',') { values.push(field); field = ''; }
-    else field += ch;
-  }
-  values.push(field);
-  return values;
-}
-
-function normalizeKey(key) {
-  const lowered = key.trim().toLowerCase().replace(/[ _-]+/g, '');
-  const aliases = {
-    producername: 'producerName', name: 'producerName',
-    quantity: 'quantity', date: 'date', time: 'time', milktype: 'milkType',
-  };
-  return aliases[lowered] ?? lowered;
-}
-
-function parseCsv(text) {
-  const lines = text.split(/\r?\n/);
-  if (!lines.length) return [];
-  const header = parseCsvLine(lines[0]).map((value) => value.trim());
-  return lines.slice(1)
-    .map((line) => {
-      const values = parseCsvLine(line);
-      const row = {};
-      header.forEach((key, index) => { row[normalizeKey(key)] = (values[index] ?? '').trim(); });
-      return row;
-    })
-    .filter((row) => Object.values(row).some((value) => value !== ''));
-}
-
-function downloadFile(filename, text) {
-  const blob = new Blob([text], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  URL.revokeObjectURL(url);
-}
 
 export function CollectionsImportPanel({ onClose }) {
   const { session } = useAuth();
@@ -67,22 +24,26 @@ export function CollectionsImportPanel({ onClose }) {
   const [rows, setRows] = useState(null);
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [previewPage, setPreviewPage] = useState(0);
 
   function readFile(input) {
     setFileName(input?.name ?? null);
+    setPreviewPage(0);
     if (!input) return;
-    const reader = new FileReader();
-    reader.onload = () => setRows(parseCsv(String(reader.result ?? '')));
-    reader.readAsText(input);
+    readCsvFile(input, setRows, normalizeKey);
   }
 
   async function startImport() {
     if (!rows?.length) { toast('Choose a CSV file first.', 'error'); return; }
+    for (let index = 0; index < rows.length; index += 1) {
+      const problem = parseQuantity(rows[index].quantity, 'L').error;
+      if (problem) { toast(`Row ${index + 1}: ${problem}`, 'error'); return; }
+    }
     setBusy(true);
     try {
       const payload = rows.map((row) => ({
         producerName: row.producerName || null,
-        quantity: row.quantity ? String(Math.round(Number(row.quantity) * 1000)) : null,
+        quantity: row.quantity ? String(parseQuantity(row.quantity, 'L').ml) : null,
         date: row.date || null,
         time: row.time || null,
         milkType: row.milkType || null,
@@ -101,6 +62,7 @@ export function CollectionsImportPanel({ onClose }) {
   function cancelPreview() {
     setRows(null);
     setFileName(null);
+    setPreviewPage(0);
     setResult(null);
   }
 
@@ -115,7 +77,7 @@ export function CollectionsImportPanel({ onClose }) {
           <a className="link-button" href="#"
             onClick={(event) => {
               event.preventDefault();
-              downloadFile('sample-collections.csv', SAMPLE);
+              downloadCsvFile('sample-collections.csv', SAMPLE);
             }}>
             Download the sample file
           </a>
@@ -139,10 +101,11 @@ export function CollectionsImportPanel({ onClose }) {
           <table className="data-table">
             <thead><tr><th>Producer</th><th>Quantity (L)</th><th>Date</th><th>Time</th><th>Milk type</th></tr></thead>
             <tbody>
-              {rows.map((row, index) => (
+              {rows.slice(previewPage * PAGE_SIZE, (previewPage + 1) * PAGE_SIZE).map((row, index) => (
                 <tr key={index}>
                   <td>{row.producerName || <span className="warn">Required</span>}</td>
-                  <td>{row.quantity || '—'}</td>
+                  <td>{!row.quantity ? '—' : parseQuantity(row.quantity, 'L').error
+                    ? <span className="warn">Invalid quantity</span> : row.quantity}</td>
                   <td className="muted">{row.date || '—'}</td>
                   <td className="muted">{row.time || '—'}</td>
                   <td>{row.milkType || '—'}</td>
@@ -150,6 +113,8 @@ export function CollectionsImportPanel({ onClose }) {
               ))}
             </tbody>
           </table>
+            <Pagination page={previewPage} totalPages={Math.ceil(rows.length / PAGE_SIZE)}
+              totalElements={rows.length} size={PAGE_SIZE} label="rows" onChange={setPreviewPage} />
         </div>
       )}
       <div className="form-actions">

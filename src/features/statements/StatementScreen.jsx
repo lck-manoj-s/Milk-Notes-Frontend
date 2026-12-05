@@ -4,21 +4,18 @@ import { api } from '../../shared/api.js';
 import { useAuth } from '../../shared/auth-context.js';
 import { useToast } from '../../shared/toast-context.js';
 import { statementLabels } from './statementLabels.js';
-import { formatMoney, todayIso } from '../../shared/format.js';
+import { formatMoney, monthStart, todayIso } from '../../shared/format.js';
 import { AppLayout, Badge, Button, Card, Field } from '../../shared/ui.jsx';
-
-function monthStart() {
-  const today = new Date();
-  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-01`;
-}
 
 export function StatementSummary({ statement, viewer = 'MILKMAN' }) {
   if (!statement) return null;
   const labels = statementLabels(statement.memberType, viewer);
+  const movement = statement.closingBalance - statement.openingBalance;
+  const currentMonthAmount = movement > 0 ? movement : 0;
   return (
     <div className="statement-summary">
       <div><span>Opening balance</span><strong>{formatMoney(statement.openingBalance)}</strong></div>
-      <div><span>{labels.movement}</span><strong>{formatMoney(statement.closingBalance - statement.openingBalance)}</strong></div>
+      <div><span>{labels.movement}</span><strong>{formatMoney(currentMonthAmount)}</strong></div>
       <div><span>{labels.balance}</span><strong className="amount">{formatMoney(statement.closingBalance)}</strong></div>
     </div>
   );

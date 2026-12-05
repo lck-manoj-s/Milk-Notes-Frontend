@@ -15,8 +15,45 @@ export function formatDateTime(value) {
   return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
 }
 
+/** Calendar date in the browser's local timezone. */
+export function localIso(date = new Date()) {
+  const offset = date.getTimezoneOffset();
+  return new Date(date.getTime() - offset * 60000).toISOString().slice(0, 10);
+}
+
 export function todayIso() {
+  return localIso();
+}
+
+/** Date-input value. Rates forms historically use the UTC variant. */
+export function toDateInput(value, { utc = true } = {}) {
+  const date = value ? new Date(value) : new Date();
+  return utc ? date.toISOString().slice(0, 10) : localIso(date);
+}
+
+export function currentMonth() {
   const now = new Date();
-  const offset = now.getTimezoneOffset();
-  return new Date(now.getTime() - offset * 60000).toISOString().slice(0, 10);
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+}
+
+export function monthStart() {
+  return `${currentMonth()}-01`;
+}
+
+export function monthsBetween(first, last) {
+  const options = [];
+  if (!first) return options;
+  let cursor = new Date(`${first}-01T00:00:00`);
+  const end = new Date(`${last}-01T00:00:00`);
+  while (cursor <= end && options.length < 240) {
+    options.push(`${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}`);
+    cursor = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1);
+  }
+  return options.reverse();
+}
+
+export function formatMonth(value) {
+  const [year, month] = value.split('-').map(Number);
+  return new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric' })
+    .format(new Date(year, month - 1, 1));
 }

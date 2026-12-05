@@ -22,14 +22,15 @@ The UI is organized by feature (`members`, `entries`, `rates`, `payments`, `corr
 - **oxlint** for linting (`npm run lint`)
 - Plain CSS (`App.css`, `index.css`) — no CSS framework
 - Vanilla JS/JSX (`type: module`); API calls via `fetch` in `src/shared/api.js`
-- Environment configuration via `.env` (`VITE_API_BASE_URL=http://localhost:8080`)
+- Environment configuration via local, git-ignored `.env` (template: `.env.example`) and
+  `.env.production` for production builds
 
 ## Features
 
 - **Authentication screens** — sign in with milkman code + login + password; first-time setup with one-time code; password reset.
 - **Admin console** — paginated milkmen list (15 per page), create milkman with setup code, per-milkman feature-key toggle, setup-code regeneration and password reset; reset-password dropdowns list only accounts with a password set.
 - **Members page** — search, Active / Inactive / All filters (default Active), pagination; create/edit producers and consumers with optional login accounts; toggle member active status (linked user stays in sync); reset setup code only for accounts without a password; embedded CSV import panel with preview, Start import and results summary.
-- **Rates page** — active/history tabs, create, replace (with confirmation and recalculation notice), end rate, CSV import panel with preview, flexible date/time parsing and per-row import summary.
+- **Rates page** — active/history tabs (active = in force today, including future-ending rates), create/replace/end with date-only inputs, CSV import panel with preview, date-only parsing (`effectiveFromDate,effectiveToDate`) and per-row import summary. A future `effectiveFrom` is rejected client- and server-side; `effectiveTo` may be in the future.
 - **Deliveries & Collections pages** — daily entry grid with save-all / save-row, recorded-entries views, and CSV import panels with preview and summary. Entry forms only show active members.
 - **Payments page** — record payments, paginated listing with period and direction filters.
 - **Corrections page** — propose/list/filter corrections (All, Awaiting my decision, Accepted, Rejected), decision actions for the opposing party.
@@ -67,7 +68,7 @@ Routes: public `/login`, `/setup`, `/reset`; admin `/admin/**`; milkman `/app/**
 
 1. **Prerequisites**: Node.js (tested with Node 26) and npm; the backend API running on port 8080.
 2. **Install dependencies**: `cd frontend && npm install`.
-3. **Configure the API URL** in `.env`: `VITE_API_BASE_URL=http://localhost:8080` (change if the backend runs elsewhere).
+3. **Configure the API URL**: copy `.env.example` to `.env` and set `VITE_API_BASE_URL` (dev default `http://localhost:8080`). Both `.env` and `.env.production` are git-ignored; `.env.production` targets `http://localhost:8081`.
 4. **Development server**: `npm run dev` — Vite serves the app at `http://localhost:5173` with hot reload.
 5. **Production build**: `npm run build` → static assets in `dist/`; serve them with `npm run preview` or any static web server.
 6. **Lint**: `npm run lint` (oxlint; currently 0 warnings/errors).
@@ -94,7 +95,7 @@ Routes: public `/login`, `/setup`, `/reset`; admin `/admin/**`; milkman `/app/**
 ### Benefits of using this application
 
 - **Fast daily entry** — record a whole day's collections and deliveries in a grid and save once, or save row by row; rates are applied automatically by date.
-- **Bulk data made easy** — CSV import panels for members, rates, deliveries and collections with a preview, flexible date/time formats, per-row validation and a clear Imported/Skipped summary.
+- **Bulk data made easy** — CSV import panels for members, rates, deliveries and collections with a preview, date-only rate columns, flexible date formats for members/entries, per-row validation and a clear Imported/Skipped summary.
 - **Clear financial picture** — dashboards and statements show what is owed to producers and by consumers, with hints tied to the selected period rather than lifetime totals.
 - **Self-service for members** — producers and consumers can check their own statements, see daily totals and propose corrections without contacting the milkman.
 - **Safer operations** — inactive members never appear in new entry forms, corrections are decided by the other party, and all actions are scoped to the logged-in tenant.

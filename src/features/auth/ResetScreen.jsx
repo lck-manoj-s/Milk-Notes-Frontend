@@ -5,6 +5,7 @@ import { homePathFor, useAuth } from '../../shared/auth-context.js';
 import { ArrowRightIcon, ShieldIcon } from '../../shared/Icons.jsx';
 import { AuthShell } from './AuthScreens.jsx';
 import { Alert, Button, Field, PasswordField, PasswordRules } from '../../shared/ui.jsx';
+import { loginNameError, milkmanCodeError, passwordError, tokenError } from '../../shared/validation.js';
 
 export function ResetScreen() {
   const { rememberedCode, authenticate } = useAuth();
@@ -19,11 +20,10 @@ export function ResetScreen() {
   const [busy, setBusy] = useState(false);
 
   function validate() {
-    if (!/^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)(?=.*[^A-Za-z0-9\s]).{8,72}$/.test(newPassword)) {
-      return 'Use at least 8 characters with an uppercase letter, a lowercase letter, a number and a special character.';
-    }
-    if (newPassword !== confirmPassword) return 'The two passwords do not match.';
-    return null;
+    const fieldProblem = milkmanCodeError(milkmanCode, false) || loginNameError(loginName)
+      || tokenError(resetCode, 'Reset code');
+    if (fieldProblem) return fieldProblem;
+    return passwordError(newPassword, confirmPassword);
   }
 
   async function handleSubmit(event) {
@@ -71,6 +71,7 @@ export function ResetScreen() {
             value={milkmanCode}
             onChange={(event) => setMilkmanCode(event.target.value)}
             placeholder="e.g. DAIRY1"
+            maxLength={15}
             hint="Admins: leave this blank."
           />
           <Field
@@ -79,6 +80,7 @@ export function ResetScreen() {
             value={loginName}
             onChange={(event) => setLoginName(event.target.value)}
             placeholder="Your login name"
+            maxLength={15}
           />
         </div>
         <Field
@@ -87,7 +89,8 @@ export function ResetScreen() {
           value={resetCode}
           onChange={(event) => setResetCode(event.target.value)}
           placeholder="XXXX-XXXX"
-          hint="Dashes and lowercase letters are fine."
+          maxLength={15}
+          hint="Up to 15 characters. Dashes and lowercase letters are fine."
           className="field--code"
         />
         <PasswordField

@@ -1,9 +1,11 @@
 import { useState } from 'react';
+import { useFieldUpdater } from '../../shared/hooks.js';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../shared/api.js';
 import { useAuth } from '../../shared/auth-context.js';
 import { useToast } from '../../shared/toast-context.js';
 import { LockIcon } from '../../shared/Icons.jsx';
+import { passwordError } from '../../shared/validation.js';
 import { Alert, AppLayout, Badge, Button, Card, PasswordField, PasswordRules } from '../../shared/ui.jsx';
 
 export function SettingsScreen() {
@@ -14,16 +16,10 @@ export function SettingsScreen() {
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  function update(field) {
-    return (event) => setForm((previous) => ({ ...previous, [field]: event.target.value }));
-  }
+  const update = useFieldUpdater(setForm);
 
   function validate() {
-    if (!/^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)(?=.*[^A-Za-z0-9\s]).{8,72}$/.test(form.newPassword)) {
-      return 'Use at least 8 characters with an uppercase letter, a lowercase letter, a number and a special character.';
-    }
-    if (form.newPassword !== form.confirmPassword) return 'The two passwords do not match.';
-    return null;
+    return passwordError(form.newPassword, form.confirmPassword);
   }
 
   async function handleSubmit(event) {

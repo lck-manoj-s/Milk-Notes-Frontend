@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { PASSWORD_RULES } from './validation.js';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertCircleIcon,
@@ -62,7 +63,7 @@ export function Field({ label, hint, error, id, trailing, className = '', ...pro
   return (
     <div className={`field ${className}`.trim()}>
       {label && <label htmlFor={id}>{label}</label>}
-      <div className={`input-wrap ${error ? 'input-wrap--error' : ''}`}>
+      <div className={`input-wrap ${error ? 'input-wrap--error' : ''} ${trailing ? 'input-wrap--trailing' : ''}`.trim()}>
         <input id={id} {...props} />
         {trailing && <span className="input-trailing">{trailing}</span>}
       </div>
@@ -103,7 +104,7 @@ export function Alert({ tone = 'error', title, children }) {
     <div className={`alert alert--${tone}`} role="alert">
       <Icon size={18} />
       <div>
-        {title && <strong>{title}</strong>}
+        {title && <strong className="alert-title">{title}</strong>}
         {children && <div className="alert-body">{children}</div>}
       </div>
     </div>
@@ -200,11 +201,12 @@ export function CopyButton({ value, label = 'Copy' }) {
 }
 
 const BREADCRUMB_LABELS = {
-  app: 'Workspace', admin: 'Administration', members: 'Members',
+  app: 'Workspace', admin: 'Administration', members: 'Members', summary: 'Summary',
   producers: 'Producers', consumers: 'Consumers', deliveries: 'Deliveries',
   collections: 'Collections', rates: 'Rates', payments: 'Payments',
   reports: 'Reports', records: 'Records', corrections: 'Corrections', 'my-corrections': 'Corrections',
   statement: 'My statement', milkmen: 'Milkmen', new: 'Create milkman',
+  'monthly-summary': 'Summary',
   'setup-code': 'Regenerate code', 'password-reset': 'Reset password',
   settings: 'Settings', admins: 'Admins',
 };
@@ -227,6 +229,9 @@ const WORKSPACE_NAV = [
   { group: 'Finance', items: [
     { to: '/app/rates', label: 'Rates', icon: TagIcon },
     { to: '/app/payments', label: 'Payments', icon: WalletIcon },
+  ] },
+  { group: 'Reports', items: [
+    { to: '/app/summary/producers', label: 'Summary', icon: ChartIcon },
     { to: '/app/reports', label: 'Statements', icon: FileTextIcon },
   ] },
   { group: 'Review', items: [{ to: '/app/corrections', label: 'Corrections', icon: RefreshIcon }] },
@@ -374,6 +379,25 @@ export function FormSection({ title, children, hint }) {
   );
 }
 
+export function Kpi({ label, value, hint, tone }) {
+  return (
+    <div className={`kpi ${tone ? `kpi--${tone}` : ''}`}>
+      <span>{label}</span>
+      <strong>{value}</strong>
+      {hint && <small>{hint}</small>}
+    </div>
+  );
+}
+
+export function KpiGroup({ title, children, tone }) {
+  return (
+    <section className={`kpi-group ${tone ? `kpi-group--${tone}` : ''}`}>
+      {title && <div className="kpi-group-title">{title}</div>}
+      <div className="kpi-grid">{children}</div>
+    </section>
+  );
+}
+
 export function SkeletonRows({ rows = 4 }) {
   return (
     <div className="skeleton-table" aria-label="Loading">
@@ -381,14 +405,6 @@ export function SkeletonRows({ rows = 4 }) {
     </div>
   );
 }
-
-const PASSWORD_RULES = [
-  { id: 'length', label: '8+ characters', test: (value) => value.length >= 8 },
-  { id: 'upper', label: 'Uppercase letter', test: (value) => /[A-Z]/.test(value) },
-  { id: 'lower', label: 'Lowercase letter', test: (value) => /[a-z]/.test(value) },
-  { id: 'digit', label: 'Number', test: (value) => /\d/.test(value) },
-  { id: 'special', label: 'Special character', test: (value) => /[^A-Za-z0-9\s]/.test(value) },
-];
 
 export function PasswordRules({ value = '' }) {
   const met = PASSWORD_RULES.filter((rule) => rule.test(value)).length;

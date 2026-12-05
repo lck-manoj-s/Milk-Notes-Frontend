@@ -1,17 +1,15 @@
 import { useEffect, useState } from 'react';
+import { ACTIVE_FILTERS } from '../../shared/constants.js';
+import { useFieldUpdater } from '../../shared/hooks.js';
 import { Link, NavLink, Outlet, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../../shared/api.js';
 import { useAuth } from '../../shared/auth-context.js';
 import { useToast } from '../../shared/toast-context.js';
 import { Pagination } from '../../shared/Pagination.jsx';
+import { formatDateTime } from '../../shared/format.js';
+import { loginNameError, milkmanCodeError, nameError } from '../../shared/validation.js';
 import { KeyIcon, LockIcon, PlusIcon, RefreshIcon } from '../../shared/Icons.jsx';
 import { Alert, AppLayout, Badge, Button, Card, CopyButton, Field, Modal } from '../../shared/ui.jsx';
-
-function formatExpiry(value) {
-  if (!value) return '—';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
-}
 
 function emptyForm() {
   return { code: '', name: '', phone: '', loginName: '', displayName: '' };
@@ -36,7 +34,7 @@ function SetupCodeResult({ result, showRegenerateLink = false }) {
       <div className="code-meta">
         <div><span>Milkman</span><strong>{result.code}</strong></div>
         <div><span>Login name</span><strong>{result.loginName}</strong></div>
-        <div><span>Valid until</span><strong>{formatExpiry(result.setupCodeExpiresAt)}</strong></div>
+        <div><span>Valid until</span><strong>{formatDateTime(result.setupCodeExpiresAt)}</strong></div>
         <div><span>Milkman ID</span><strong>{result.milkmanId}</strong></div>
       </div>
       <Alert tone="info" title="Hand this code to the milkman">
@@ -110,9 +108,7 @@ export function CreateMilkmanPanel() {
     return () => { active = false; };
   }, [session.token, page, activeFilter, toast]);
 
-  function update(field) {
-    return (event) => setForm((previous) => ({ ...previous, [field]: event.target.value }));
-  }
+  const update = useFieldUpdater(setForm);
 
   async function setMilkmanActive(milkman) {
     try {
@@ -134,15 +130,22 @@ export function CreateMilkmanPanel() {
 
   async function handleSubmit(event) {
     event.preventDefault();
-    const displayName = displayNameAuto ? form.name : form.displayName;
-    if (!form.code.trim() || !form.name.trim() || !form.loginName.trim() || !displayName.trim()) {
+    const code = form.code.trim();
+    const name = form.name.trim();
+    const loginName = form.loginName.trim();
+    const displayName = (displayNameAuto ? form.name : form.displayName).trim();
+    if (!code || !name || !loginName || !displayName) {
       toast('Code, business name, login name and display name are required.', 'error');
       return;
     }
+    const problem = milkmanCodeError(code) || nameError(name, 'Business name')
+      || loginNameError(loginName) || nameError(displayName, 'Display name');
+    if (problem) { toast(problem, 'error'); return; }
     setResult(null);
     setBusy(true);
     try {
-      setResult(await api.createMilkman({ ...form, displayName: displayName.trim() }, session.token));
+      setResult(await api.createMilkman(
+        { ...form, code, name, loginName, displayName }, session.token));
       setCreateOpen(false);
       setForm(emptyForm());
       setPage(0);
@@ -170,7 +173,7 @@ export function CreateMilkmanPanel() {
       </div>
 
       <div className="preset-row">
-        {['ALL', 'ACTIVE', 'INACTIVE'].map((filter) => (
+        {ACTIVE_FILTERS.map((filter) => (
           <button key={filter} type="button" className={activeFilter === filter ? 'active' : ''}
             onClick={() => { setActiveFilter(filter); setPage(0); }}>
             {filter === 'ALL' ? 'All' : filter.charAt(0) + filter.slice(1).toLowerCase()}
@@ -252,16 +255,20 @@ export function CreateMilkmanPanel() {
         onClose={() => setCreateOpen(false)}>
         <form className="stack" onSubmit={handleSubmit}>
           <div className="form-row">
-            <Field id="create-code" label="Milkman code" value={form.code} onChange={update('code')} placeholder="e.g. DAIRY1" />
+            <Field id="create-code" label="Milkman code" value={form.code} onChange={update('code')} placeholder="e.g. DAIRY1"
+              maxLength={15} hint="Up to 15 characters: uppercase letters, digits, space, _ or -. Must start with a letter." />
             <Field id="create-phone" label={<span>Phone <span className="opt">Optional</span></span>}
               value={form.phone} onChange={update('phone')} placeholder="e.g. 9876543210" />
           </div>
-          <Field id="create-name" label="Business name" value={form.name} onChange={update('name')} placeholder="e.g. Ramesh Dairy" />
+          <Field id="create-name" label="Business name" value={form.name} onChange={update('name')} placeholder="e.g. Ramesh Dairy"
+            maxLength={100} hint="Letters, digits and spaces; must start with a letter." />
           <div className="form-divider"><span>First user</span></div>
           <div className="form-row">
-            <Field id="create-login" label="Login name" value={form.loginName} onChange={update('loginName')} placeholder="e.g. ramesh" />
+            <Field id="create-login" label="Login name" value={form.loginName} onChange={update('loginName')} placeholder="e.g. ramesh"
+              maxLength={15} hint="Up to 15 lowercase letters or digits; must start with a letter." />
             {!displayNameAuto && (
-              <Field id="create-display" label="Display name" value={form.displayName} onChange={update('displayName')} placeholder="e.g. Ramesh" />
+              <Field id="create-display" label="Display name" value={form.displayName} onChange={update('displayName')} placeholder="e.g. Ramesh"
+                maxLength={100} hint="Letters, digits and spaces; must start with a letter." />
             )}
           </div>
           <label className="checkbox">
@@ -355,7 +362,7 @@ export function RegeneratePanel({ routeId }) {
                   ))}
                 </select>
               </div>
-              <span className="field-hint">Only accounts that have not set a password can be regenerated.</span>
+              <span className="field-hint">Only accounts that are active and have not set a password can be regenerated.</span>
             </label>
             <div className="form-actions">
               <Button type="submit" loading={busy} icon={RefreshIcon}>Regenerate code</Button>
@@ -463,6 +470,7 @@ export function AdminPasswordResetPanel() {
               value={note}
               onChange={(event) => setNote(event.target.value)}
               placeholder="e.g. Sent by phone on 18 Nov"
+              maxLength={300}
               hint="Recorded for audit only; the code is never sent automatically."
             />
             <div className="form-actions">
@@ -486,7 +494,7 @@ export function AdminPasswordResetPanel() {
               <CopyButton value={result.resetCode} label="Copy code" />
               <div className="code-meta">
                 <div><span>Login name</span><strong>{result.loginName}</strong></div>
-                <div><span>Valid until</span><strong>{formatExpiry(result.expiresAt)}</strong></div>
+                <div><span>Valid until</span><strong>{formatDateTime(result.expiresAt)}</strong></div>
                 <div><span>User ID</span><strong>{result.userId}</strong></div>
               </div>
               <Alert tone="info" title="Share this securely">

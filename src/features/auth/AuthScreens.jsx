@@ -4,10 +4,7 @@ import { api } from '../../shared/api.js';
 import { homePathFor, safeDestination, useAuth } from '../../shared/auth-context.js';
 import { ArrowRightIcon, CheckIcon, ShieldIcon } from '../../shared/Icons.jsx';
 import { Alert, Brand, Button, Field, PasswordField, PasswordRules } from '../../shared/ui.jsx';
-
-function serverFieldErrors(error) {
-  return Object.fromEntries((error?.data?.errors ?? []).map((item) => [item.field, item.message]));
-}
+import { loginNameError, milkmanCodeError, passwordError, serverFieldErrors, tokenError } from '../../shared/validation.js';
 
 function BackendBadge() {
   const [state, setState] = useState('checking');
@@ -82,15 +79,19 @@ export function LoginScreen() {
 
   async function handleSubmit(event) {
     event.preventDefault();
+    const code = milkmanCode.trim();
+    const login = loginName.trim();
+    const problem = milkmanCodeError(code, false) || loginNameError(login) || (!password ? 'Enter your password.' : null);
+    if (problem) { setError(problem); return; }
     setError(null);
     setBusy(true);
     try {
       const result = await api.login({
-        milkmanCode: milkmanCode.trim(),
-        loginName: loginName.trim(),
+        milkmanCode: code,
+        loginName: login,
         password,
       });
-      authenticate(result, { milkmanCode: milkmanCode.trim(), remember });
+      authenticate(result, { milkmanCode: code, remember });
       navigate(safeDestination(result.role, location.state?.from), { replace: true });
     } catch (err) {
       setError(err.message);
@@ -128,6 +129,7 @@ export function LoginScreen() {
           value={milkmanCode}
           onChange={(event) => setMilkmanCode(event.target.value)}
           placeholder="e.g. DAIRY1"
+          maxLength={15}
           hint="Required for milkmen, producers and consumers. Admins leave this blank."
           autoComplete="organization"
         />
@@ -137,6 +139,7 @@ export function LoginScreen() {
           value={loginName}
           onChange={(event) => setLoginName(event.target.value)}
           placeholder="Your login name"
+          maxLength={15}
           autoComplete="username"
         />
         <PasswordField
@@ -176,13 +179,10 @@ export function SetupScreen() {
   const [busy, setBusy] = useState(false);
 
   function validate() {
-    if (!/^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)(?=.*[^A-Za-z0-9\s]).{8,72}$/.test(newPassword)) {
-      return 'Use at least 8 characters with an uppercase letter, a lowercase letter, a number and a special character.';
-    }
-    if (newPassword !== confirmPassword) {
-      return 'The two passwords do not match.';
-    }
-    return null;
+    const fieldProblem = milkmanCodeError(milkmanCode) || loginNameError(loginName)
+      || tokenError(setupCode, 'Setup code');
+    if (fieldProblem) return fieldProblem;
+    return passwordError(newPassword, confirmPassword);
   }
 
   async function handleSubmit(event) {
@@ -235,6 +235,7 @@ export function SetupScreen() {
             value={milkmanCode}
             onChange={(event) => setMilkmanCode(event.target.value)}
             placeholder="e.g. DAIRY1"
+            maxLength={15}
           />
           <Field
             id="setup-login"
@@ -242,6 +243,7 @@ export function SetupScreen() {
             value={loginName}
             onChange={(event) => setLoginName(event.target.value)}
             placeholder="Your login name"
+            maxLength={15}
           />
         </div>
         <Field
@@ -250,7 +252,8 @@ export function SetupScreen() {
           value={setupCode}
           onChange={(event) => setSetupCode(event.target.value)}
           placeholder="XXXX-XXXX"
-          hint="Dashes and lowercase letters are fine."
+          maxLength={15}
+          hint="Up to 15 characters. Dashes and lowercase letters are fine."
           error={issues.setupCode}
           className="field--code"
         />

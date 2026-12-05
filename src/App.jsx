@@ -7,7 +7,7 @@ import { SettingsScreen } from './features/settings/SettingsScreen.jsx';
 import { HomeScreen, ModulePlaceholder } from './features/dashboard/HomeScreen.jsx';
 import { LoginScreen, SetupScreen } from './features/auth/AuthScreens.jsx';
 import { MembersRoute } from './features/members/MembersScreen.jsx';
-import { MembersSummaryScreen } from './features/members/MembersSummaryScreen.jsx';
+import { SummaryRoute } from './features/summary/SummaryScreen.jsx';
 import { RatesScreen } from './features/rates/RatesScreen.jsx';
 import { EntryRoute, RecordedEntriesRoute } from './features/entries/EntryScreen.jsx';
 import { PaymentsScreen } from './features/payments/PaymentsScreen.jsx';
@@ -46,8 +46,10 @@ export default function App() {
 
           <Route element={<RequireAuth roles={['MILKMAN']} />}>
             <Route path="/app/members" element={<Navigate to="/app/members/producers" replace />} />
-            <Route path="/app/members/monthly-summary" element={<MembersSummaryScreen />} />
+            <Route path="/app/members/monthly-summary" element={<Navigate to="/app/summary/producers" replace />} />
             <Route path="/app/members/:type" element={<MembersRoute />} />
+            <Route path="/app/summary" element={<Navigate to="/app/summary/producers" replace />} />
+            <Route path="/app/summary/:type" element={<SummaryRoute />} />
             <Route path="/app/rates" element={<RatesScreen />} />
             <Route path="/app/deliveries" element={<EntryRoute kind="deliveries" />} />
             <Route path="/app/collections" element={<EntryRoute kind="collections" />} />

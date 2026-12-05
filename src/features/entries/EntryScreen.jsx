@@ -1,10 +1,13 @@
 import { Fragment, useEffect, useState } from 'react';
+import { MILK_TYPES, PAGE_SIZE } from '../../shared/constants.js';
 import { NavLink, Navigate, useNavigate } from 'react-router-dom';
 import { api } from '../../shared/api.js';
 import { useAuth } from '../../shared/auth-context.js';
 import { useToast } from '../../shared/toast-context.js';
-import { formatDateTime, formatMoney, formatQuantity, todayIso } from '../../shared/format.js';
+import { formatDateTime, formatMoney, formatQuantity, localIso, todayIso } from '../../shared/format.js';
+import { parseQuantity } from '../../shared/quantity.js';
 import { ChevronDownIcon, ChevronRightIcon, FileTextIcon, RefreshIcon } from '../../shared/Icons.jsx';
+import { Pagination } from '../../shared/Pagination.jsx';
 import { DeliveriesImportPanel } from './DeliveriesImportPanel.jsx';
 import { CollectionsImportPanel } from './CollectionsImportPanel.jsx';
 import { Alert, AppLayout, Badge, Button, Card, ConfirmDialog } from '../../shared/ui.jsx';
@@ -15,11 +18,6 @@ const KINDS = {
 };
 
 const emptyRow = () => ({ quantity: '', unit: 'L', milkType: 'COW' });
-
-function localIso(date) {
-  const offset = date.getTimezoneOffset();
-  return new Date(date.getTime() - offset * 60000).toISOString().slice(0, 10);
-}
 
 const TODAY = todayIso();
 const NOW = Date.now();
@@ -43,13 +41,17 @@ export function EntryScreen({ kind }) {
   const [busy, setBusy] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState(null);
+  const [gridPage, setGridPage] = useState(0);
+  const [gridSearch, setGridSearch] = useState('');
+  const [gridData, setGridData] = useState(null);
 
   async function load() {
     const [summaryData, rateData] = await Promise.all([
-      api.memberEntrySummary(kind, date, session.token),
+      api.memberEntrySummary(kind, { date, page: gridPage, size: PAGE_SIZE, search: gridSearch }, session.token),
       api.listRates({ page: 0, size: 1000 }, session.token),
     ]);
-    setSummary(summaryData ?? []);
+    setSummary(summaryData?.content ?? []);
+    setGridData(summaryData);
     setRates(rateData?.content ?? []);
     setRows({});
   }
@@ -63,19 +65,20 @@ export function EntryScreen({ kind }) {
     if (!config) return undefined;
     let active = true;
     Promise.all([
-      api.memberEntrySummary(kind, date, session.token),
+      api.memberEntrySummary(kind, { date, page: gridPage, size: PAGE_SIZE, search: gridSearch }, session.token),
       api.listRates({ page: 0, size: 1000 }, session.token),
     ])
       .then(([summaryData, rateData]) => {
         if (active) {
-          setSummary(summaryData ?? []);
+          setSummary(summaryData?.content ?? []);
+          setGridData(summaryData);
           setRates(rateData?.content ?? []);
           setRows({});
-              }
+        }
       })
-      .catch((err) => { if (active) { setSummary([]); toast(err.message, 'error'); } });
+      .catch((err) => { if (active) { setSummary([]); setGridData(null); toast(err.message, 'error'); } });
     return () => { active = false; };
-  }, [kind, date, session.token, config, toast]);
+  }, [kind, date, gridPage, gridSearch, session.token, config, toast]);
 
   if (!config) return <Navigate to="/app/deliveries" replace />;
 
@@ -89,6 +92,7 @@ export function EntryScreen({ kind }) {
       setDateError('Only dates up to one month back are allowed.');
       return;
     }
+    setGridPage(0);
     setDate(value);
   }
 
@@ -107,9 +111,9 @@ export function EntryScreen({ kind }) {
       const to = item.effectiveTo ? new Date(item.effectiveTo) : null;
       return from.getTime() <= NOW && (!to || to.getTime() > NOW);
     });
-    if (!rate || !row.quantity || Number(row.quantity) <= 0) return null;
-    const ml = row.unit === 'L' ? Number(row.quantity) * 1000 : Number(row.quantity);
-    return { rate: rate.ratePerLitre, amount: (Number(rate.ratePerLitre) * ml / 1000).toFixed(2) };
+    const parsed = parseQuantity(row.quantity, row.unit);
+    if (!rate || parsed.error) return null;
+    return { rate: rate.ratePerLitre, amount: (Number(rate.ratePerLitre) * parsed.ml / 1000).toFixed(2) };
   }
 
   const relevantRateTypes = kind === 'deliveries' ? ['SALE', 'EXCHANGE'] : ['PURCHASE', 'EXCHANGE'];
@@ -129,15 +133,18 @@ export function EntryScreen({ kind }) {
   }
 
   async function executeSaveAll() {
-    const toSave = (summary ?? []).flatMap((member) => {
+    const toSave = [];
+    for (const member of summary ?? []) {
       const row = rows[member.memberId];
-      if (!row?.quantity || Number(row.quantity) <= 0) return [];
-      return [{
+      if (!row?.quantity) continue;
+      const parsed = parseQuantity(row.quantity, row.unit);
+      if (parsed.error) { toast(`${member.name}: ${parsed.error}`, 'error'); return; }
+      toSave.push({
         memberId: member.memberId,
-        quantityMl: row.unit === 'L' ? Math.round(Number(row.quantity) * 1000) : Math.round(Number(row.quantity)),
+        quantityMl: parsed.ml,
         milkType: row.milkType,
-      }];
-    });
+      });
+    }
     if (toSave.length === 0) {
       toast('Enter a quantity in at least one row.', 'error');
       return;
@@ -175,16 +182,16 @@ export function EntryScreen({ kind }) {
 
   async function executeSaveRow(member) {
     const row = rows[member.memberId];
-    const quantity = Number(row?.quantity);
-    if (!quantity || quantity <= 0) {
-      toast('Enter a quantity greater than zero.', 'error');
+    const parsed = parseQuantity(row?.quantity, row?.unit ?? 'L');
+    if (parsed.error) {
+      toast(parsed.error, 'error');
       return;
     }
     setBusy(true);
     try {
       await api.createEntry(kind, {
         memberId: member.memberId,
-        quantityMl: row.unit === 'L' ? Math.round(quantity * 1000) : Math.round(quantity),
+        quantityMl: parsed.ml,
         milkType: row.milkType,
         entryDate: date,
       }, session.token);
@@ -239,6 +246,10 @@ export function EntryScreen({ kind }) {
               onChange={(event) => changeDate(event.target.value)} />
           </div>
         </label>
+        <div className="search-wrap">
+          <input value={gridSearch} onChange={(event) => { setGridSearch(event.target.value); setGridPage(0); }}
+            placeholder="Search members" aria-label="Search members" />
+        </div>
         <div className="toolbar-actions">
           <Button onClick={saveAll} loading={busy}>Save all</Button>
           <Button variant="secondary" icon={FileTextIcon}
@@ -288,7 +299,7 @@ export function EntryScreen({ kind }) {
                   const row = rows[member.memberId] ?? emptyRow();
                   const previewData = preview(member, row);
                   return (
-                    <tr key={member.memberId}>
+                    <tr key={member.memberId} className={row.quantity !== '' ? 'entry-row--edited' : ''}>
                       <td data-label="Member"><strong>{member.name}</strong></td>
                       <td data-label="Already recorded">{formatQuantity(member.todayQuantityMl ?? 0)}</td>
                       <td data-label="Unit">
@@ -299,15 +310,16 @@ export function EntryScreen({ kind }) {
                         </select>
                       </td>
                       <td data-label="Quantity">
-                        <input type="number" min="0" step="0.1" value={row.quantity}
+                        <input type="number" min="0" step="any" value={row.quantity}
                           onChange={(event) => updateRow(member.memberId, 'quantity', event.target.value)}
                           placeholder="0" aria-label={`Quantity for ${member.name}`} />
                       </td>
                       <td data-label="Milk type">
                         <select value={row.milkType} onChange={(event) => updateRow(member.memberId, 'milkType', event.target.value)}
                           aria-label={`Milk type for ${member.name}`}>
-                          <option value="COW">Cow</option>
-                          <option value="BUFFALO">Buffalo</option>
+                          {MILK_TYPES.map((type) => (
+                            <option key={type.value} value={type.value}>{type.label}</option>
+                          ))}
                         </select>
                       </td>
                       <td data-label="Amount" className="muted">{previewData ? formatMoney(previewData.amount) : '—'}</td>
@@ -330,6 +342,9 @@ export function EntryScreen({ kind }) {
           </div>
         )}
       </Card>
+      <Pagination page={gridData?.page ?? gridPage} totalPages={gridData?.totalPages ?? 0}
+        totalElements={gridData?.totalElements ?? 0} size={gridData?.size ?? 15}
+        onChange={setGridPage} />
       </>
       )}
     </AppLayout>
@@ -350,16 +365,18 @@ export function RecordedEntriesScreen({ kind }) {
   const [entries, setEntries] = useState(null);
   const [loadedDate, setLoadedDate] = useState(null);
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(0);
+  const [pageData, setPageData] = useState(null);
   const [expanded, setExpanded] = useState(() => new Set());
 
   useEffect(() => {
     if (!config) return undefined;
     let active = true;
-    api.listEntries(kind, date, session.token)
-      .then((data) => { if (active) { setEntries(data ?? []); setLoadedDate(date); } })
-      .catch((err) => { if (active) { setEntries([]); setLoadedDate(date); toast(err.message, 'error'); } });
+    api.listEntries(kind, { date, page, size: PAGE_SIZE, search }, session.token)
+      .then((data) => { if (active) { setEntries(data?.content ?? []); setPageData(data); setLoadedDate(date); } })
+      .catch((err) => { if (active) { setEntries([]); setPageData(null); setLoadedDate(date); toast(err.message, 'error'); } });
     return () => { active = false; };
-  }, [kind, date, session.token, config, toast]);
+  }, [kind, date, page, search, session.token, config, toast]);
 
   if (!config) return <Navigate to="/app/deliveries" replace />;
 
@@ -367,12 +384,11 @@ export function RecordedEntriesScreen({ kind }) {
     setDateError(null);
     if (value > TODAY) { setDateError('Future dates are not allowed.'); return; }
     if (value < ONE_MONTH_BACK) { setDateError('Only dates up to one month back are allowed.'); return; }
+    setPage(0);
     setDate(value);
   }
 
-  const term = search.trim().toLowerCase();
-  const visible = (entries ?? []).filter((entry) =>
-    !term || entry.memberName.toLowerCase().includes(term) || `#${entry.id}`.includes(term));
+  const visible = entries ?? [];
 
   const byMember = new Map();
   visible.forEach((entry) => {
@@ -427,7 +443,7 @@ export function RecordedEntriesScreen({ kind }) {
           </div>
         </label>
         <div className="search-wrap">
-          <input value={search} onChange={(event) => setSearch(event.target.value)}
+          <input value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }}
             placeholder="Search member or #ID" aria-label="Search entries" />
         </div>
         <div className="toolbar-actions">
@@ -507,6 +523,8 @@ export function RecordedEntriesScreen({ kind }) {
           </div>
         )}
       </Card>
+      <Pagination page={pageData?.page ?? page} totalPages={pageData?.totalPages ?? 0}
+        totalElements={pageData?.totalElements ?? 0} size={pageData?.size ?? 15} onChange={setPage} />
     </AppLayout>
   );
 }
